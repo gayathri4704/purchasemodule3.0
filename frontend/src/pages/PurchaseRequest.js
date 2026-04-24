@@ -164,7 +164,6 @@ export const PurchaseRequest = () => {
   // ── Partial-PO generator state (used in detail view) ─────────────────────
   const [itemSelection, setItemSelection] = useState({}); // { [itemId]: { selected: bool, qty: number } }
   const [partialPaymentTerms, setPartialPaymentTerms] = useState(null);
-  const [showPartialPaymentEditor, setShowPartialPaymentEditor] = useState(false);
 
   // ── Form: editing / loaded-draft tracking ────────────────────────────────
   const [editingPRId, setEditingPRId] = useState(null);
@@ -1018,66 +1017,98 @@ export const PurchaseRequest = () => {
             </div>
 
             <div className="bg-slate-50 px-6 py-4 border-t border-slate-200 flex flex-col gap-3">
-              <div className="flex items-center justify-between">
-                <div className="text-xs text-slate-500">
-                  Selected: <span className="font-semibold text-slate-700">{Object.values(itemSelection).filter(s => s.selected && Number(s.qty) > 0).length}</span> item(s)
-                </div>
-                <button
-                  onClick={() => setShowPartialPaymentEditor(s => !s)}
-                  className="text-xs font-semibold text-blue-700 hover:underline"
-                  data-testid="toggle-partial-pt-editor"
-                >
-                  {showPartialPaymentEditor ? 'Use PR payment terms' : 'Override payment terms for this PO'}
-                </button>
-              </div>
+              {(() => {
+                const selectedCount = Object.values(itemSelection).filter(s => s.selected && Number(s.qty) > 0).length;
+                const hasSelection = selectedCount > 0;
+                const selectedTotal = (detailPR.items || []).reduce((s, it) => {
+                  const iid = it.id ?? it.productId;
+                  const sel = itemSelection[iid];
+                  if (!sel?.selected) return s;
+                  const q = Number(sel.qty) || 0;
+                  return s + q * Number(it.rate || 0) * (1 - (it.discount || 0) / 100) * (1 + (it.gstPercentage || 0) / 100);
+                }, 0);
+                // Resolve the payment terms object the user is currently editing.
+                const seedTerms = detailPR.paymentTerms || { paymentType: 'Payment with Slots', slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }] };
+                const editingTerms = partialPaymentTerms || seedTerms;
+                return (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs text-slate-500">
+                        Selected: <span className="font-semibold text-slate-700">{selectedCount}</span> item(s)
+                        {hasSelection && (
+                          <> · Total <span className="font-semibold text-slate-700">₹{selectedTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span></>
+                        )}
+                      </div>
+                      {hasSelection && partialPaymentTerms && (
+                        <button
+                          onClick={() => { setPartialPaymentTerms(null); }}
+                          className="text-xs font-semibold text-slate-500 hover:underline"
+                          data-testid="reset-partial-pt-editor"
+                        >
+                          Reset to PR payment terms
+                        </button>
+                      )}
+                    </div>
 
-              {showPartialPaymentEditor && (
-                <PaymentTermsConfig
-                  value={partialPaymentTerms || detailPR.paymentTerms || { paymentType: 'Payment with Slots', slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }] }}
-                  onChange={setPartialPaymentTerms}
-                  totalAmount={(detailPR.items || []).reduce((s, it) => {
-                    const iid = it.id ?? it.productId;
-                    const sel = itemSelection[iid];
-                    if (!sel?.selected) return s;
-                    const q = Number(sel.qty) || 0;
-                    return s + q * Number(it.rate || 0) * (1 - (it.discount || 0) / 100) * (1 + (it.gstPercentage || 0) / 100);
-                  }, 0)}
-                  poDate={new Date().toISOString().split('T')[0]}
-                  dataTestId="partial-pt-config"
-                />
-              )}
+                    {hasSelection && (
+                      <div className="bg-white border border-slate-200 rounded-lg p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            <h4 className="text-xs font-bold uppercase tracking-widest text-slate-600">Payment Terms for this PO</h4>
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              {partialPaymentTerms
+                                ? 'You are overriding the PR-level payment terms for this PO only.'
+                                : 'Pre-filled from PR. Edit any field to override for this PO.'}
+                            </p>
+                          </div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                            {partialPaymentTerms ? 'Override' : 'Inherits PR'}
+                          </span>
+                        </div>
+                        <PaymentTermsConfig
+                          value={editingTerms}
+                          onChange={(v) => setPartialPaymentTerms(v)}
+                          totalAmount={selectedTotal}
+                          poDate={new Date().toISOString().split('T')[0]}
+                          dataTestId="partial-pt-config"
+                        />
+                      </div>
+                    )}
 
-              <div className="flex items-center justify-end gap-3">
-                <span className="text-xs text-slate-500">Source PR will be retained on each generated PO.</span>
-                <Button
-                  className="bg-blue-600 hover:bg-blue-700 text-white"
-                  onClick={() => {
-                    const selections = Object.entries(itemSelection)
-                      .filter(([, s]) => s.selected && Number(s.qty) > 0)
-                      .map(([itemId, s]) => ({ itemId, currentPOQty: Number(s.qty) }));
-                    if (selections.length === 0) {
-                      toast.error('Select at least one item with Current PO Qty > 0');
-                      return;
-                    }
-                    const newPOs = erp.addPartialPOFromPRItems(detailPR.id, selections, partialPaymentTerms || detailPR.paymentTerms);
-                    if (newPOs.length === 0) {
-                      toast.error('No POs generated — check selections and pending quantities');
-                      return;
-                    }
-                    toast.success(`${newPOs.length} PO(s) generated: ${newPOs.map(p => p.poNumber).join(', ')}`);
-                    setItemSelection({});
-                    setPartialPaymentTerms(null);
-                    setShowPartialPaymentEditor(false);
-                    // Refresh detailPR with updated data
-                    const refreshed = (data.purchaseRequests || []).find(p => p.id === detailPR.id);
-                    if (refreshed) setDetailPR(refreshed);
-                  }}
-                  data-testid="generate-partial-po-btn"
-                >
-                  <FileText size={16} className="mr-2" weight="fill" />
-                  Generate PO from Selected
-                </Button>
-              </div>
+                    <div className="flex items-center justify-end gap-3">
+                      <span className="text-xs text-slate-500">Source PR will be retained on each generated PO.</span>
+                      <Button
+                        className="bg-blue-600 hover:bg-blue-700 text-white"
+                        disabled={!hasSelection}
+                        onClick={() => {
+                          const selections = Object.entries(itemSelection)
+                            .filter(([, s]) => s.selected && Number(s.qty) > 0)
+                            .map(([itemId, s]) => ({ itemId, currentPOQty: Number(s.qty) }));
+                          if (selections.length === 0) {
+                            toast.error('Select at least one item with Current PO Qty > 0');
+                            return;
+                          }
+                          const newPOs = erp.addPartialPOFromPRItems(detailPR.id, selections, partialPaymentTerms || detailPR.paymentTerms);
+                          if (newPOs.length === 0) {
+                            toast.error('No POs generated — check selections and pending quantities');
+                            return;
+                          }
+                          toast.success(`${newPOs.length} PO(s) generated: ${newPOs.map(p => p.poNumber).join(', ')}`);
+                          setItemSelection({});
+                          setPartialPaymentTerms(null);
+                          // Refresh detailPR with updated data
+                          const refreshed = (data.purchaseRequests || []).find(p => p.id === detailPR.id);
+                          if (refreshed) setDetailPR(refreshed);
+                        }}
+                        data-testid="generate-partial-po-btn"
+                      >
+                        <FileText size={16} className="mr-2" weight="fill" />
+                        Generate PO from Selected
+                      </Button>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
 
             {/* Source POs already created */}
