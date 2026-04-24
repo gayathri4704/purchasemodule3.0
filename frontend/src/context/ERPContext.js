@@ -12,6 +12,48 @@ export const useERP = () => {
 
 const STORAGE_KEY = 'erp_data';
 
+// ─── Payment Terms summary helper ──────────────────────────────────────────
+// Renders a one-line summary of any paymentTerms object (slots/credit/hybrid/legacy)
+export const paymentTermsSummary = (pt) => {
+  if (!pt || !pt.paymentType) return '';
+  const t = pt.paymentType;
+  const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+  if (t === 'Payment with Slots' || t === 'Slots') {
+    const slots = pt.slots || [];
+    if (slots.length === 0) return 'Payment with Slots';
+    return `Slots (${slots.length}): ` + slots.map((s, i) =>
+      `${s.label || 'Slot ' + (i + 1)} ${fmt(s.amount)}${s.dueDate ? ' on ' + s.dueDate : ''}`
+    ).join(' · ');
+  }
+  if (t === 'Credit') {
+    const days = pt.creditDays || '';
+    const due = pt.dueDate ? ` (due ${pt.dueDate})` : '';
+    return `Credit · ${days || '—'} days${due}`;
+  }
+  if (t === 'Hybrid') {
+    const adv = pt.advancePercent ?? '';
+    const balDays = pt.creditDays ?? '';
+    const advAmt = pt.advanceAmount ? ` ${fmt(pt.advanceAmount)}` : '';
+    const balAmt = pt.balanceAmount ? ` ${fmt(pt.balanceAmount)}` : '';
+    if (pt.preset) return `Hybrid · ${pt.preset}${adv !== '' ? ` (${adv}% advance${advAmt}, ${100 - Number(adv)}% balance${balAmt}${balDays ? ', ' + balDays + ' days credit' : ''})` : ''}`;
+    return `Hybrid · ${adv}% advance${advAmt} + balance${balAmt}${balDays ? ' · ' + balDays + ' days credit' : ''}`;
+  }
+  // legacy paymentType values
+  let s = t;
+  if (t === 'Credit Days' && pt.creditDays) s += ` (${pt.creditDays} days)`;
+  return s;
+};
+
+// ─── Compute due date from PO date + credit days ──────────────────────────
+export const computeDueDate = (poDate, creditDays) => {
+  const days = Number(creditDays) || 0;
+  if (!poDate || !days) return '';
+  const d = new Date(poDate);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split('T')[0];
+};
+
 const initialData = {
   companyLocations: [
     {
@@ -335,6 +377,8 @@ export const ERPProvider = ({ children }) => {
 
   const addVendorProductMapping = (mapping) => {
     const newMapping = {
+      status: 'Active',
+      preferredVendor: false,
       ...mapping,
       id: `VPM${String(data.vendorProductMappings.length + 1).padStart(3, '0')}`
     };
@@ -688,6 +732,152 @@ export const ERPProvider = ({ children }) => {
     return newPOs;
   };
 
+  // ─── Cancel a single PR line item ──────────────────────────────────────
+  const cancelPRItem = (prId, itemId) => {
+    setData(prev => {
+      const purchaseRequests = (prev.purchaseRequests || []).map(pr => {
+        if (pr.id !== prId) return pr;
+        const items = (pr.items || []).map(item => {
+          const iid = item.id ?? item.productId;
+          if (iid !== itemId) return item;
+          return { ...item, item_status: 'Cancelled' };
+        });
+        return { ...pr, items, status: derivePRStatus(items, pr.status) };
+      });
+      return { ...prev, purchaseRequests };
+    });
+  };
+
+  // ─── PR status derivation from item statuses ───────────────────────────
+  const derivePRStatus = (items, currentStatus) => {
+    if (!items || items.length === 0) return currentStatus || 'Open';
+    const active = items.filter(i => i.item_status !== 'Cancelled');
+    if (active.length === 0) return 'Cancelled';
+    const totalGen = active.reduce((s, i) => s + (Number(i.po_generated_qty) || 0), 0);
+    if (active.every(i => i.item_status === 'PO Generated')) return 'Completed';
+    if (totalGen > 0) return 'Partially PO Generated';
+    return 'Open';
+  };
+
+  // ─── Generate one PO per vendor/address group from selected PR items ──
+  // selections: [{ itemId, currentPOQty }]
+  // paymentTerms: optional override, otherwise PR.paymentTerms is used
+  const addPartialPOFromPRItems = (prId, selections, paymentTerms) => {
+    const pr = (data.purchaseRequests || []).find(p => p.id === prId);
+    if (!pr) return [];
+
+    const itemMap = {};
+    (pr.items || []).forEach(it => { itemMap[it.id ?? it.productId] = it; });
+
+    // Build groups by vendor + vendorLocation + billing + shipping
+    const groups = {};
+    selections.forEach(sel => {
+      const item = itemMap[sel.itemId];
+      if (!item) return;
+      if (item.item_status === 'Cancelled') return;
+      const qty = Number(sel.currentPOQty) || 0;
+      if (qty <= 0) return;
+      const reqQty = Number(item.requested_qty ?? item.quantity) || 0;
+      const remaining = reqQty - (Number(item.po_generated_qty) || 0);
+      const useQty = Math.min(qty, remaining);
+      if (useQty <= 0) return;
+      const key = `${item.vendorId}_${item.vendorLocationId}_${item.billingLocationId}_${item.shippingLocationId}`;
+      if (!groups[key]) {
+        groups[key] = {
+          vendorId: item.vendorId, vendorName: item.vendorName,
+          vendorLocation: item.vendorLocation, vendorLocationId: item.vendorLocationId,
+          billingLocationId: item.billingLocationId, billingLocationName: item.billingLocationName,
+          shippingLocationId: item.shippingLocationId, shippingLocationName: item.shippingLocationName,
+          items: [], _consumed: {}
+        };
+      }
+      groups[key].items.push({
+        productId: item.productId, productName: item.productName,
+        brand: item.brand, modelNumber: item.modelNumber,
+        unit: item.unit || 'Piece',
+        quantity: useQty, rate: item.rate,
+        discount: item.discount || 0,
+        amount: useQty * Number(item.rate || 0) * (1 - (item.discount || 0) / 100),
+        hsnCode: item.hsnCode, gstPercentage: Number(item.gstPercentage) || 0,
+        warranty: item.warranty || ''
+      });
+      groups[key]._consumed[sel.itemId] = (groups[key]._consumed[sel.itemId] || 0) + useQty;
+    });
+
+    const groupList = Object.values(groups);
+    if (groupList.length === 0) return [];
+
+    const currentDate = new Date();
+    const month = String(currentDate.getMonth() + 1).padStart(2, '0');
+    const year = String(currentDate.getFullYear()).slice(-2);
+    const dateStr = currentDate.toISOString().split('T')[0];
+
+    const existingPOCount = data.purchaseOrders.length;
+    const existingNumberedPOCount = data.purchaseOrders.filter(p => p.poNumber).length;
+
+    const newPOs = groupList.map((g, idx) => {
+      const items = g.items;
+      const subtotal = items.reduce((s, i) => s + i.amount, 0);
+      const totalQty = items.reduce((s, i) => s + i.quantity, 0);
+      const tax = items.reduce((s, i) => s + (i.amount * i.gstPercentage / 100), 0);
+      const { _consumed, ...rest } = g;
+      return {
+        ...rest,
+        id: `PO${String(existingPOCount + idx + 1).padStart(5, '0')}`,
+        poNumber: `PO / ${month}${year} / ${String(existingNumberedPOCount + idx + 1).padStart(4, '0')}`,
+        poDate: dateStr,
+        status: 'Generated',
+        items, totalQuantity: totalQty, subtotal, tax, totalAmount: subtotal + tax,
+        prId: pr.id, prNumber: pr.prNumber,
+        source_pr_id: pr.id, source_pr_number: pr.prNumber,
+        paymentTerms: paymentTerms || pr.paymentTerms || null
+      };
+    });
+
+    // Aggregate consumed qty per item across all groups
+    const consumedByItem = {};
+    groupList.forEach(g => {
+      Object.entries(g._consumed).forEach(([iid, q]) => {
+        consumedByItem[iid] = (consumedByItem[iid] || 0) + q;
+      });
+    });
+
+    setData(prev => {
+      const purchaseRequests = (prev.purchaseRequests || []).map(p => {
+        if (p.id !== prId) return p;
+        const items = (p.items || []).map(item => {
+          const iid = item.id ?? item.productId;
+          const reqQty = Number(item.requested_qty ?? item.quantity) || 0;
+          const newGen = (Number(item.po_generated_qty) || 0) + (consumedByItem[iid] || 0);
+          const pending = Math.max(0, reqQty - newGen);
+          let item_status = item.item_status || 'Pending';
+          if (item_status !== 'Cancelled') {
+            if (newGen >= reqQty && reqQty > 0) item_status = 'PO Generated';
+            else if (newGen > 0) item_status = 'Partially PO Generated';
+            else item_status = 'Pending';
+          }
+          return { ...item, requested_qty: reqQty, po_generated_qty: newGen, pending_qty: pending, item_status };
+        });
+        const generatedPOs = [
+          ...(p.generatedPOs || []),
+          ...newPOs.map(po => ({
+            id: po.id, poNumber: po.poNumber, poDate: po.poDate,
+            totalAmount: po.totalAmount, vendorName: po.vendorName,
+            itemCount: po.items.length
+          }))
+        ];
+        return { ...p, items, generatedPOs, status: derivePRStatus(items, p.status) };
+      });
+
+      return {
+        ...prev,
+        purchaseOrders: [...prev.purchaseOrders, ...newPOs],
+        purchaseRequests
+      };
+    });
+    return newPOs;
+  };
+
   const updatePurchaseRequest = (id, updates) => {
     setData(prev => ({
       ...prev,
@@ -748,6 +938,10 @@ export const ERPProvider = ({ children }) => {
         addPurchaseRequests,
         mergePurchaseRequests,
         convertPRtoPos,
+        addPartialPOFromPRItems,
+        cancelPRItem,
+        paymentTermsSummary,
+        computeDueDate,
         updatePurchaseRequest,
         deletePurchaseRequest,
         addGRN,

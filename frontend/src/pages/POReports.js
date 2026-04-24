@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { useERP } from '../context/ERPContext';
+import { useERP, paymentTermsSummary } from '../context/ERPContext';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -225,10 +225,10 @@ export const POReports = () => {
           <table className="w-full" data-testid="po-reports-table">
             <thead style={{ background: '#F8FAFC' }}>
               <tr>
-                {['PO Number', 'PO Date', 'Vendor', 'Total Amount', 'PO Status', 'Vendor Status', 'Warehouse Status', 'Payment Status'].map((h, i) => (
+                {['PO Number', 'Source PR', 'PO Date', 'Vendor', 'Payment Terms', 'Total Amount', 'PO Status', 'Vendor Status', 'Warehouse Status', 'Payment Status'].map((h, i) => (
                   <th
                     key={h}
-                    className={`text-xs font-semibold uppercase tracking-wider py-3 px-4 ${i === 3 ? 'text-right' : 'text-left'}`}
+                    className={`text-xs font-semibold uppercase tracking-wider py-3 px-4 ${i === 5 ? 'text-right' : 'text-left'}`}
                     style={{ color: '#94A3B8', letterSpacing: '0.06em', borderBottom: '1px solid #F1F5F9' }}
                   >
                     {h}
@@ -239,7 +239,7 @@ export const POReports = () => {
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="text-center py-12">
+                  <td colSpan="10" className="text-center py-12">
                     <div className="flex flex-col items-center gap-3">
                       <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: '#F1F5F9' }}>
                         <FileText size={24} style={{ color: '#CBD5E1' }} />
@@ -252,8 +252,12 @@ export const POReports = () => {
                 filtered.map((r, idx) => (
                   <tr key={r.po.id} style={{ background: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA', borderBottom: '1px solid #F8FAFC' }}>
                     <td className="py-3 px-4 text-sm font-semibold" style={{ color: '#0F172A' }}>{r.po.poNumber || <span className="text-slate-400 italic">Draft</span>}</td>
+                    <td className="py-3 px-4 text-xs" style={{ color: '#64748B' }}>{r.po.source_pr_number || r.po.sourcePRNumber || '—'}</td>
                     <td className="py-3 px-4 text-sm" style={{ color: '#475569' }}>{r.po.poDate || '—'}</td>
                     <td className="py-3 px-4 text-sm" style={{ color: '#374151' }}>{r.vendorName}</td>
+                    <td className="py-3 px-4 text-xs max-w-[200px] truncate" title={paymentTermsSummary(r.po.paymentTerms)} style={{ color: '#475569' }}>
+                      {paymentTermsSummary(r.po.paymentTerms) || '—'}
+                    </td>
                     <td className="py-3 px-4 text-sm text-right font-bold" style={{ color: '#0F172A' }}>₹{(r.po.totalAmount || 0).toLocaleString('en-IN')}</td>
                     <td className="py-3 px-4"><Chip status={r.po.status} /></td>
                     <td className="py-3 px-4"><Chip status={r.vendorStatus} /></td>

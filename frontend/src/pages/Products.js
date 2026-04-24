@@ -11,7 +11,7 @@ export const Products = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [formData, setFormData] = useState({
+  const EMPTY = {
     name: '',
     code: '',
     modelNumber: '',
@@ -19,44 +19,41 @@ export const Products = () => {
     category: '',
     subCategory: '',
     itemType: '',
-    unit: '',
+    unit: 'Piece',
     hsnCode: '',
     gstPercentage: '',
-    description: ''
-  });
+    warranty: '',
+    description: '',
+    isActive: true
+  };
+  const [formData, setFormData] = useState(EMPTY);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (editingProduct) {
-      updateProduct(editingProduct.id, { ...formData, gstPercentage: Number(formData.gstPercentage) });
-    } else {
-      addProduct({ ...formData, gstPercentage: Number(formData.gstPercentage) });
-    }
+    const payload = {
+      ...formData,
+      gstPercentage: Number(formData.gstPercentage),
+      isActive: formData.isActive !== false
+    };
+    if (editingProduct) updateProduct(editingProduct.id, payload);
+    else addProduct(payload);
     setIsOpen(false);
     resetForm();
   };
 
   const resetForm = () => {
-    setFormData({
-      name: '',
-      code: '',
-      modelNumber: '',
-      brand: '',
-      category: '',
-      subCategory: '',
-      itemType: '',
-      unit: '',
-      hsnCode: '',
-      gstPercentage: '',
-      description: ''
-    });
+    setFormData(EMPTY);
     setEditingProduct(null);
   };
 
   const handleEdit = (product) => {
     setEditingProduct(product);
-    setFormData(product);
+    setFormData({ ...EMPTY, ...product, isActive: product.isActive !== false });
     setIsOpen(true);
+  };
+
+  const toggleActive = (product) => {
+    updateProduct(product.id, { isActive: product.isActive === false });
   };
 
   const handleDelete = (id) => {
@@ -178,6 +175,16 @@ export const Products = () => {
                     required
                   />
                 </div>
+                <div>
+                  <Label htmlFor="warranty">Warranty</Label>
+                  <Input
+                    id="warranty"
+                    value={formData.warranty}
+                    onChange={(e) => setFormData({ ...formData, warranty: e.target.value })}
+                    placeholder="e.g., 1 year"
+                    data-testid="product-warranty-input"
+                  />
+                </div>
               </div>
               <div>
                 <Label htmlFor="description">Description</Label>
@@ -187,6 +194,16 @@ export const Products = () => {
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 />
               </div>
+              <label className="flex items-center gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  checked={formData.isActive !== false}
+                  onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                  className="w-4 h-4 accent-emerald-500"
+                  data-testid="product-active-checkbox"
+                />
+                <span className="text-sm font-semibold text-slate-700">Active (available for selection in PR / PO)</span>
+              </label>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>Cancel</Button>
                 <Button type="submit" className="bg-blue-600 hover:bg-blue-700" data-testid="product-submit-button">
@@ -218,6 +235,7 @@ export const Products = () => {
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Brand</th>
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">HSN Code</th>
               <th className="text-right text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">GST %</th>
+              <th className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Status</th>
               <th className="text-right text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Actions</th>
             </tr>
           </thead>
@@ -230,6 +248,15 @@ export const Products = () => {
                 <td className="py-3 px-4 text-sm text-slate-600">{product.brand}</td>
                 <td className="py-3 px-4 text-sm text-slate-600">{product.hsnCode}</td>
                 <td className="py-3 px-4 text-sm text-slate-900 font-semibold text-right">{product.gstPercentage}%</td>
+                <td className="py-3 px-4 text-center">
+                  <button
+                    onClick={() => toggleActive(product)}
+                    className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${product.isActive !== false ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`}
+                    data-testid={`product-status-toggle-${product.id}`}
+                  >
+                    {product.isActive !== false ? 'Active' : 'Inactive'}
+                  </button>
+                </td>
                 <td className="py-3 px-4 text-right">
                   <div className="flex justify-end gap-2">
                     <button

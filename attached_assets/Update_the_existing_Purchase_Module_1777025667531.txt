@@ -1,0 +1,118 @@
+Update the existing Purchase Module demo. Do not rebuild the full project. Reuse current components, data flow, UI style, and existing localStorage/context logic. Make only the required changes below.
+
+1. Product + Vendor Mapping
+Use existing product fields as source. Do not create Brand Master now.
+Treat `make` as Brand/Make and `model` as Model.
+
+Vendor Product Mapping should map:
+Vendor + Product + Make/Brand + Model.
+
+Required mapping fields:
+vendor_id, product_id, product_make_id, make, model, vendor_item_name, vendor_sku, purchase_rate, gst_percentage, hsn_code, unit, moq, lead_time_days, payment_terms, credit_days, warranty, availability_status, preferred_vendor, last_purchase_rate, valid_from, valid_to, status.
+
+Logic:
+- Product select pannumbothu HSN, GST, Unit, SKU, Make, Model, Warranty auto-fill aaganum.
+- Inactive product/vendor/mapping PR or PO-la show aaga koodadhu.
+- PR-la product select pannumbothu mapped vendors show pannanum.
+- Vendor suggestion order: preferred vendor first, then lowest price, then lowest lead time.
+- Show vendor comparison: rate, GST, lead time, payment terms, availability, MOQ, preferred vendor.
+
+2. Partial PO Generation from Same PR
+Current PR number split panna koodadhu.
+Example: PR01/001 has 20 items. User selects only 10 priority items and generates PO. Remaining 10 should stay pending in same PR.
+
+Add in PR View:
+- Item checkbox
+- Current PO Qty field
+- Generate PO for Selected Items button
+- Summary: total items, PO generated items, pending items, cancelled items, PR status
+
+Track item-level fields:
+requested_qty, po_generated_qty, pending_qty, item_status.
+
+Item status:
+Pending, Partially PO Generated, PO Generated, Cancelled.
+
+PR status:
+Open, Partially PO Generated, PO Generated/Completed, Cancelled.
+
+Rules:
+- Current PO Qty cannot exceed pending qty.
+- Already fully PO generated items cannot be selected again.
+- Selected PR items should be grouped into PO by vendor + billing address + shipping address + delivery location.
+- Same vendor and same location = one PO.
+- Different vendor or location = separate PO.
+- PO must store source_pr_id and source_pr_number.
+- Send PO should send only generated PO items, not full PR.
+- Show generated PO references inside PR details.
+- Pending items should be available for PO generation later.
+
+3. Payment Terms Update
+Add Payment Terms Type dropdown:
+- Payment with Slots
+- Credit
+- Hybrid
+
+Payment with Slots:
+- Allow multiple slots with percentage/amount, due date, remarks.
+- Validate total slots equals PO total.
+- Show balance dynamically.
+
+Credit:
+- Options: 30 days, 45 days, custom days.
+- Auto-calculate due date from PO date.
+
+Hybrid:
+Support:
+- 25% advance + 75% slots
+- 50% advance + balance credit
+- 50% advance, buy full material, balance credit
+
+Hybrid rules:
+- Auto-calculate advance amount and balance amount.
+- If slot-based, slots should apply only to balance.
+- If credit-based, credit days required.
+- Show “Amount Balanced” when total matches PO total.
+- Show warning if amount is less/greater than PO total.
+
+Store and display:
+payment_terms_type, advance_percentage, advance_amount, balance_amount, credit_days, credit_due_date, payment_schedule, payment_terms_summary.
+
+Payment terms should appear in PO View, PO PDF/Print, Send PO, Accounts, Vendor Ledger, PO Reports, and Purchase Tracker.
+
+4. PO Format Update
+Update PO View/PDF/Print/Send PO to match JeroByte PO format.
+
+Add sections:
+Invoice To:
+company name, address, pincode, MSME no, GSTIN, state name, state code, CIN, email.
+
+Consignee / Ship To:
+company name, address, pincode, MSME no, email, GSTIN.
+
+Supplier / Bill From:
+supplier name, address, phone, GSTIN.
+
+PO Header:
+voucher no/PO no, reference no/date, PO date, dispatched through, mode/terms of payment, other references, destination, terms of delivery.
+
+PO Item table:
+Sl No, Description of Goods, HSN/SAC, Qty To Ship, Qty To Bill, Rate, Per/Unit, Discount %, Amount.
+
+Description format:
+Product Name
+Make/Brand : Model
+
+Totals:
+subtotal, input CGST, input SGST, input IGST if applicable, total quantity, grand total, amount in words.
+
+Footer:
+company PAN, declaration, E. & O.E, authorised signatory, “This is a Computer Generated Document”.
+
+5. Important
+- Keep current demo flow working.
+- Do not remove existing PR, PO, Send PO, Tracker, Ledger, Reports functionality.
+- Add these changes incrementally.
+- Avoid unnecessary redesign.
+- Use existing UI style.
+- Make sure old data does not break.

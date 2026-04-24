@@ -1,5 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
-import { useERP } from '../context/ERPContext';
+import { useERP, paymentTermsSummary } from '../context/ERPContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Checkbox } from '../components/ui/checkbox';
@@ -415,10 +415,12 @@ export const PurchaseOrders = () => {
                 />
               </th>
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">PO Number</th>
+              <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Source PR</th>
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Vendor</th>
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">PO Date</th>
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Shipping To</th>
               <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Status</th>
+              <th className="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Payment Terms</th>
               <th className="text-right text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Total Amount</th>
               <th className="text-right text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 py-3 px-4">Actions</th>
             </tr>
@@ -426,7 +428,7 @@ export const PurchaseOrders = () => {
           <tbody>
             {filteredPOs.length === 0 ? (
               <tr>
-                <td colSpan="8" className="text-center py-12">
+                <td colSpan="10" className="text-center py-12">
                   <div className="flex flex-col items-center gap-4">
                     <p className="text-sm text-slate-600">
                       {data.purchaseOrders.length === 0
@@ -460,6 +462,9 @@ export const PurchaseOrders = () => {
                         <span className="text-slate-900 font-medium">{po.poNumber}</span>
                       )}
                     </td>
+                    <td className="py-3 px-4 text-xs text-slate-600">
+                      {po.source_pr_number || po.sourcePRNumber || <span className="text-slate-300">—</span>}
+                    </td>
                     <td className="py-3 px-4 text-sm text-slate-600">{getVendorName(po.vendorId)}</td>
                     <td className="py-3 px-4 text-sm text-slate-600">{po.poDate}</td>
                     <td className="py-3 px-4 text-sm text-slate-600">{getLocationName(po.shippingLocationId)}</td>
@@ -474,6 +479,9 @@ export const PurchaseOrders = () => {
                       }`}>
                         {po.status}
                       </span>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-600 max-w-[180px] truncate" title={paymentTermsSummary(po.paymentTerms)}>
+                      {paymentTermsSummary(po.paymentTerms) || <span className="text-slate-300">—</span>}
                     </td>
                     <td className="py-3 px-4 text-sm text-slate-900 font-semibold text-right">₹{po.totalAmount.toLocaleString('en-IN')}</td>
                     <td className="py-3 px-4 text-right">

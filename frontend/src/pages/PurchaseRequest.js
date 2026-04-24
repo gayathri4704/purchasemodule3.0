@@ -13,6 +13,8 @@ import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { PODetailView } from '../components/PODetailView';
 import { SendPODialog } from '../components/SendPODialog';
+import { PaymentTermsConfig } from '../components/PaymentTermsConfig';
+import { paymentTermsSummary as ptSummary } from '../context/ERPContext';
 
 // ─── Status tab config ────────────────────────────────────────────────────────
 const STATUS_TABS = [
@@ -27,9 +29,22 @@ const STATUS_TABS = [
 const STATUS_BADGE = {
   Draft:    'bg-amber-100 text-amber-700',
   Pending:  'bg-blue-100 text-blue-700',
+  Open:     'bg-blue-100 text-blue-700',
+  'Partially PO Generated': 'bg-indigo-100 text-indigo-700',
   Complete: 'bg-green-100 text-green-800',
+  Completed:'bg-green-100 text-green-800',
   Merged:   'bg-purple-100 text-purple-700',
   Canceled: 'bg-red-100 text-red-700',
+  Cancelled:'bg-red-100 text-red-700',
+};
+
+// Maps a tab key to the set of PR statuses that should display under it.
+const TAB_STATUS_MAP = {
+  Draft:    new Set(['Draft']),
+  Pending:  new Set(['Pending', 'Open', 'Partially PO Generated']),
+  Complete: new Set(['Complete', 'Completed']),
+  Merged:   new Set(['Merged']),
+  Canceled: new Set(['Canceled', 'Cancelled']),
 };
 
 // ─── PR Preview Modal ─────────────────────────────────────────────────────────
@@ -128,6 +143,7 @@ export const PurchaseRequest = () => {
     updatePurchaseRequest,
     deletePurchaseRequest
   } = useERP();
+  const erp = useERP();
   const navigate = useNavigate();
 
   // Page mode: 'list' | 'form' | 'detail'
@@ -145,6 +161,11 @@ export const PurchaseRequest = () => {
   const [sendQueue, setSendQueue] = useState([]);
   const [deptChecks, setDeptChecks] = useState({ vendor: false, accounts: false, warehouse: false });
 
+  // ── Partial-PO generator state (used in detail view) ─────────────────────
+  const [itemSelection, setItemSelection] = useState({}); // { [itemId]: { selected: bool, qty: number } }
+  const [partialPaymentTerms, setPartialPaymentTerms] = useState(null);
+  const [showPartialPaymentEditor, setShowPartialPaymentEditor] = useState(false);
+
   // ── Form: editing / loaded-draft tracking ────────────────────────────────
   const [editingPRId, setEditingPRId] = useState(null);
   const [loadedDraftIds, setLoadedDraftIds] = useState([]);
@@ -154,7 +175,11 @@ export const PurchaseRequest = () => {
   const [shippingLocationId, setShippingLocationId] = useState('');
 
   // Payment Terms (flows from PR → PO → Tracker)
-  const emptyPaymentTerms = { paymentType: 'Full Payment', creditDays: '', otherCharges: '', notes: '' };
+  const emptyPaymentTerms = {
+    paymentType: 'Payment with Slots',
+    slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }],
+    notes: ''
+  };
   const [paymentTerms, setPaymentTerms] = useState(emptyPaymentTerms);
 
   // ── Form: inline row state ────────────────────────────────────────────────
@@ -181,15 +206,19 @@ export const PurchaseRequest = () => {
     if (!row.productId || !row.brand) return [];
     const product = data.products.find(p => p.id === row.productId);
     if (!product) return [];
-    const mappings = data.vendorProductMappings.filter(m => m.modelNumber === product.modelNumber);
+    // Match mappings by productId OR (legacy) modelNumber. Filter inactive mappings.
+    const mappings = data.vendorProductMappings.filter(m =>
+      ((m.productId && m.productId === product.id) || m.modelNumber === product.modelNumber)
+      && (m.status || 'Active') !== 'Inactive'
+    );
     const list = [];
     mappings.forEach(mapping => {
       const vendor = data.vendors.find(v => v.id === mapping.vendorId);
-      if (!vendor) return;
+      if (!vendor || vendor.isActive === false) return;
       (vendor.locations || []).forEach(loc => {
         list.push({
           key: `${vendor.id}:${loc.id}`,
-          label: `${vendor.name} — ${loc.city}`,
+          label: `${mapping.preferredVendor ? '★ ' : ''}${vendor.name} — ${loc.city}  ·  ₹${Number(mapping.vendorPrice || 0).toLocaleString('en-IN')}  ·  ${mapping.leadTimeDays || 0}d`,
           vendorId: vendor.id,
           vendorName: vendor.name,
           locationId: loc.id,
@@ -197,8 +226,26 @@ export const PurchaseRequest = () => {
           vendorPrice: mapping.vendorPrice,
           leadTimeDays: mapping.leadTimeDays,
           minimumOrderQty: mapping.minimumOrderQty,
+          preferredVendor: !!mapping.preferredVendor,
+          // Mapping-level overrides for auto-fill
+          mappingHsn: mapping.hsnCode || product.hsnCode,
+          mappingGst: mapping.gstPercentage ?? product.gstPercentage,
+          mappingUnit: mapping.unit || product.unit || 'Piece',
+          mappingMake: mapping.make || product.brand,
+          mappingModel: mapping.modelNumber || product.modelNumber,
+          mappingSku: mapping.vendorSku || '',
+          mappingWarranty: mapping.warranty || product.warranty || '',
+          mappingPaymentTerms: mapping.paymentTerms || '',
+          mappingCreditDays: mapping.creditDays || ''
         });
       });
+    });
+    // Sort: preferred first → cheapest → shortest lead time
+    list.sort((a, b) => {
+      if (a.preferredVendor !== b.preferredVendor) return a.preferredVendor ? -1 : 1;
+      const pa = Number(a.vendorPrice) || 0, pb = Number(b.vendorPrice) || 0;
+      if (pa !== pb) return pa - pb;
+      return (Number(a.leadTimeDays) || 0) - (Number(b.leadTimeDays) || 0);
     });
     return list;
   }, [row.productId, row.brand, data.products, data.vendorProductMappings, data.vendors]);
@@ -308,13 +355,22 @@ export const PurchaseRequest = () => {
 
     const item = {
       id: Date.now().toString(),
-      productId: product.id, productName: product.name, modelNumber: product.modelNumber,
-      brand: row.brand,
-      unit: product.unit || 'Piece',
-      hsnCode: product.hsnCode, gstPercentage: product.gstPercentage,
+      productId: product.id, productName: product.name,
+      modelNumber: vlEntry?.mappingModel || product.modelNumber,
+      brand: vlEntry?.mappingMake || row.brand,
+      unit: vlEntry?.mappingUnit || product.unit || 'Piece',
+      hsnCode: vlEntry?.mappingHsn || product.hsnCode,
+      gstPercentage: vlEntry?.mappingGst ?? product.gstPercentage,
+      vendorSku: vlEntry?.mappingSku || '',
+      warranty: vlEntry?.mappingWarranty || product.warranty || '',
       vendorId, vendorName: vendor.name,
       vendorLocation: vendorLoc, vendorLocationId: locationId,
-      quantity: Number(row.quantity), rate: Number(row.rate),
+      quantity: Number(row.quantity),
+      requested_qty: Number(row.quantity),
+      po_generated_qty: 0,
+      pending_qty: Number(row.quantity),
+      item_status: 'Pending',
+      rate: Number(row.rate),
       discount: Number(row.discount) || 0,
       billingLocationId, billingLocationName: billing.name,
       shippingLocationId, shippingLocationName: shipping.name,
@@ -449,7 +505,7 @@ export const PurchaseRequest = () => {
   const allPRs = useMemo(() => data.purchaseRequests || [], [data.purchaseRequests]);
 
   const filteredPRs = useMemo(() => {
-    let list = activeTab === 'All' ? allPRs : allPRs.filter(pr => pr.status === activeTab);
+    let list = activeTab === 'All' ? allPRs : allPRs.filter(pr => (TAB_STATUS_MAP[activeTab] || new Set([activeTab])).has(pr.status));
     if (searchTerm) {
       list = list.filter(pr =>
         (pr.prNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -459,7 +515,7 @@ export const PurchaseRequest = () => {
     return list;
   }, [allPRs, activeTab, searchTerm]);
 
-  const tabCount = (key) => key === 'All' ? allPRs.length : allPRs.filter(pr => pr.status === key).length;
+  const tabCount = (key) => key === 'All' ? allPRs.length : allPRs.filter(pr => (TAB_STATUS_MAP[key] || new Set([key])).has(pr.status)).length;
 
   // ── Selection helpers ─────────────────────────────────────────────────────
   const togglePRSelect = (id) => {
@@ -857,6 +913,188 @@ export const PurchaseRequest = () => {
             </p>
           </div>
         )}
+
+        {/* OPERATIONAL ITEMS PANEL — partial PO generation */}
+        {!['Cancelled', 'Canceled', 'Merged', 'Completed', 'Complete'].includes(detailPR.status) && (
+          <div className="mt-6 bg-white border border-slate-200 rounded-xl overflow-hidden" data-testid="partial-po-panel">
+            <div className="bg-slate-50 px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-widest text-slate-600">Item-level Status & Partial PO Generation</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Tick items, enter Current PO Qty, then generate POs grouped by Vendor + Billing + Shipping.</p>
+              </div>
+              <span className={`text-xs font-bold uppercase px-3 py-1 rounded-full ${STATUS_BADGE[detailPR.status] || 'bg-slate-200 text-slate-700'}`}>{detailPR.status}</span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="py-2 px-3 text-center w-10">Pick</th>
+                    <th className="py-2 px-3 text-left">Product</th>
+                    <th className="py-2 px-3 text-left">Vendor</th>
+                    <th className="py-2 px-3 text-right">Req</th>
+                    <th className="py-2 px-3 text-right">Already PO'd</th>
+                    <th className="py-2 px-3 text-right">Pending</th>
+                    <th className="py-2 px-3 text-right">Current PO Qty</th>
+                    <th className="py-2 px-3 text-center">Item Status</th>
+                    <th className="py-2 px-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(detailPR.items || []).map((it, idx) => {
+                    const iid = it.id ?? it.productId;
+                    const reqQty = Number(it.requested_qty ?? it.quantity) || 0;
+                    const gen = Number(it.po_generated_qty) || 0;
+                    const pending = Math.max(0, reqQty - gen);
+                    const isCancelled = it.item_status === 'Cancelled';
+                    const isDone = it.item_status === 'PO Generated' || (gen >= reqQty && reqQty > 0);
+                    const sel = itemSelection[iid] || { selected: false, qty: '' };
+                    const itemStatus = it.item_status || (isDone ? 'PO Generated' : (gen > 0 ? 'Partially PO Generated' : 'Pending'));
+                    const statusColor =
+                      itemStatus === 'PO Generated' ? 'bg-green-100 text-green-700' :
+                      itemStatus === 'Partially PO Generated' ? 'bg-indigo-100 text-indigo-700' :
+                      itemStatus === 'Cancelled' ? 'bg-red-100 text-red-700' :
+                      'bg-slate-100 text-slate-600';
+                    return (
+                      <tr key={iid || idx} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'} data-testid={`pr-item-row-${iid || idx}`}>
+                        <td className="py-2 px-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={!!sel.selected}
+                            disabled={isCancelled || isDone || pending <= 0}
+                            onChange={e => {
+                              const s = e.target.checked;
+                              setItemSelection(p => ({ ...p, [iid]: { selected: s, qty: s ? (p[iid]?.qty || pending) : '' } }));
+                            }}
+                            className="w-4 h-4 accent-blue-600"
+                            data-testid={`pr-item-pick-${iid || idx}`}
+                          />
+                        </td>
+                        <td className="py-2 px-3">
+                          <div className="font-semibold text-slate-800">{it.productName}</div>
+                          <div className="text-[11px] text-slate-500">{it.brand}: {it.modelNumber}</div>
+                        </td>
+                        <td className="py-2 px-3 text-slate-600">{it.vendorName} <span className="text-slate-400">— {it.vendorLocation?.city || ''}</span></td>
+                        <td className="py-2 px-3 text-right text-slate-700">{reqQty}</td>
+                        <td className="py-2 px-3 text-right text-slate-700">{gen}</td>
+                        <td className="py-2 px-3 text-right font-semibold text-slate-900">{pending}</td>
+                        <td className="py-2 px-3 text-right">
+                          <Input
+                            type="number"
+                            min="0"
+                            max={pending}
+                            value={sel.qty}
+                            onChange={e => {
+                              let q = e.target.value === '' ? '' : Math.max(0, Math.min(pending, Number(e.target.value)));
+                              setItemSelection(p => ({ ...p, [iid]: { selected: q !== '' && Number(q) > 0, qty: q } }));
+                            }}
+                            disabled={isCancelled || isDone || pending <= 0}
+                            className="h-8 text-right w-24 ml-auto"
+                            data-testid={`pr-item-qty-${iid || idx}`}
+                          />
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${statusColor}`}>{itemStatus}</span>
+                        </td>
+                        <td className="py-2 px-3 text-right">
+                          {!isCancelled && !isDone && (
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`Cancel "${it.productName}" line? This cannot be undone.`)) {
+                                  erp.cancelPRItem(detailPR.id, iid);
+                                  toast.success('Item cancelled');
+                                }
+                              }}
+                              className="text-[10px] font-bold uppercase text-red-600 hover:underline"
+                              data-testid={`pr-item-cancel-${iid || idx}`}
+                            >Cancel</button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="bg-slate-50 px-6 py-4 border-t border-slate-200 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs text-slate-500">
+                  Selected: <span className="font-semibold text-slate-700">{Object.values(itemSelection).filter(s => s.selected && Number(s.qty) > 0).length}</span> item(s)
+                </div>
+                <button
+                  onClick={() => setShowPartialPaymentEditor(s => !s)}
+                  className="text-xs font-semibold text-blue-700 hover:underline"
+                  data-testid="toggle-partial-pt-editor"
+                >
+                  {showPartialPaymentEditor ? 'Use PR payment terms' : 'Override payment terms for this PO'}
+                </button>
+              </div>
+
+              {showPartialPaymentEditor && (
+                <PaymentTermsConfig
+                  value={partialPaymentTerms || detailPR.paymentTerms || { paymentType: 'Payment with Slots', slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }] }}
+                  onChange={setPartialPaymentTerms}
+                  totalAmount={(detailPR.items || []).reduce((s, it) => {
+                    const iid = it.id ?? it.productId;
+                    const sel = itemSelection[iid];
+                    if (!sel?.selected) return s;
+                    const q = Number(sel.qty) || 0;
+                    return s + q * Number(it.rate || 0) * (1 - (it.discount || 0) / 100) * (1 + (it.gstPercentage || 0) / 100);
+                  }, 0)}
+                  poDate={new Date().toISOString().split('T')[0]}
+                  dataTestId="partial-pt-config"
+                />
+              )}
+
+              <div className="flex items-center justify-end gap-3">
+                <span className="text-xs text-slate-500">Source PR will be retained on each generated PO.</span>
+                <Button
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={() => {
+                    const selections = Object.entries(itemSelection)
+                      .filter(([, s]) => s.selected && Number(s.qty) > 0)
+                      .map(([itemId, s]) => ({ itemId, currentPOQty: Number(s.qty) }));
+                    if (selections.length === 0) {
+                      toast.error('Select at least one item with Current PO Qty > 0');
+                      return;
+                    }
+                    const newPOs = erp.addPartialPOFromPRItems(detailPR.id, selections, partialPaymentTerms || detailPR.paymentTerms);
+                    if (newPOs.length === 0) {
+                      toast.error('No POs generated — check selections and pending quantities');
+                      return;
+                    }
+                    toast.success(`${newPOs.length} PO(s) generated: ${newPOs.map(p => p.poNumber).join(', ')}`);
+                    setItemSelection({});
+                    setPartialPaymentTerms(null);
+                    setShowPartialPaymentEditor(false);
+                    // Refresh detailPR with updated data
+                    const refreshed = (data.purchaseRequests || []).find(p => p.id === detailPR.id);
+                    if (refreshed) setDetailPR(refreshed);
+                  }}
+                  data-testid="generate-partial-po-btn"
+                >
+                  <FileText size={16} className="mr-2" weight="fill" />
+                  Generate PO from Selected
+                </Button>
+              </div>
+            </div>
+
+            {/* Source POs already created */}
+            {(detailPR.generatedPOs || []).length > 0 && (
+              <div className="border-t border-slate-200 px-6 py-4 bg-white">
+                <div className="text-[11px] font-bold uppercase tracking-widest text-slate-500 mb-2">POs generated from this PR</div>
+                <div className="flex flex-wrap gap-2">
+                  {detailPR.generatedPOs.map(po => (
+                    <span key={po.id} className="text-xs font-semibold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-full">
+                      {po.poNumber} · {po.vendorName} · ₹{Number(po.totalAmount || 0).toLocaleString('en-IN')}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -922,56 +1160,13 @@ export const PurchaseRequest = () => {
         <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-4">
           Payment Terms <span className="text-[10px] text-slate-300 normal-case tracking-normal">(flows to PO → Tracker → All teams)</span>
         </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <Label>Payment Type *</Label>
-            <Select
-              value={paymentTerms.paymentType}
-              onValueChange={v => setPaymentTerms(prev => ({ ...prev, paymentType: v, creditDays: v === 'Credit Days' ? prev.creditDays : '' }))}
-            >
-              <SelectTrigger data-testid="pr-payment-type"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Advance">Advance</SelectItem>
-                <SelectItem value="Full Payment">Full Payment</SelectItem>
-                <SelectItem value="Milestone">Milestone</SelectItem>
-                <SelectItem value="Credit Days">Credit Days</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {paymentTerms.paymentType === 'Credit Days' && (
-            <div>
-              <Label>Credit Days</Label>
-              <Input
-                type="number" min="0"
-                value={paymentTerms.creditDays}
-                onChange={e => setPaymentTerms(prev => ({ ...prev, creditDays: e.target.value }))}
-                placeholder="e.g. 30"
-                data-testid="pr-credit-days"
-              />
-            </div>
-          )}
-
-          <div>
-            <Label>Other Charges (₹)</Label>
-            <Input
-              value={paymentTerms.otherCharges}
-              onChange={e => setPaymentTerms(prev => ({ ...prev, otherCharges: e.target.value }))}
-              placeholder="Transport, Installation, etc."
-              data-testid="pr-other-charges"
-            />
-          </div>
-
-          <div className={paymentTerms.paymentType === 'Credit Days' ? 'md:col-span-3' : 'md:col-span-2'}>
-            <Label>Notes / Conditions</Label>
-            <Input
-              value={paymentTerms.notes}
-              onChange={e => setPaymentTerms(prev => ({ ...prev, notes: e.target.value }))}
-              placeholder="e.g. Payment upon delivery; balance after install"
-              data-testid="pr-payment-notes"
-            />
-          </div>
-        </div>
+        <PaymentTermsConfig
+          value={paymentTerms}
+          onChange={setPaymentTerms}
+          totalAmount={selectionGrid.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.rate) || 0) * (1 - (Number(it.discount) || 0) / 100) * (1 + (Number(it.gstPercentage) || 0) / 100), 0)}
+          poDate={new Date().toISOString().split('T')[0]}
+          dataTestId="pr-payment-terms"
+        />
       </div>
 
       {/* Product Information — inline row table */}
@@ -1007,7 +1202,7 @@ export const PurchaseRequest = () => {
                       <SelectValue placeholder="Select…" />
                     </SelectTrigger>
                     <SelectContent>
-                      {data.products.map(p => (
+                      {data.products.filter(p => p.isActive !== false).map(p => (
                         <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                       ))}
                     </SelectContent>

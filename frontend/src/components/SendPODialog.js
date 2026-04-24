@@ -6,7 +6,7 @@ import { Textarea } from '../components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { PaperPlaneRight, X, CalendarBlank, CurrencyCircleDollar } from '@phosphor-icons/react';
 import { toast } from 'sonner';
-import { useERP } from '../context/ERPContext';
+import { useERP, paymentTermsSummary } from '../context/ERPContext';
 
 export const SendPODialog = ({ open, onOpenChange, po, vendor, billingLocation, type }) => {
   const { updateTrackerEntry } = useERP();
@@ -14,12 +14,34 @@ export const SendPODialog = ({ open, onOpenChange, po, vendor, billingLocation, 
 
   const formatPaymentTerms = () => {
     const pt = po?.paymentTerms;
-    if (!pt || !pt.paymentType) return vendor?.paymentTerms || 'N/A';
-    let s = pt.paymentType;
-    if (pt.paymentType === 'Credit Days' && pt.creditDays) s += ` (${pt.creditDays} days)`;
-    if (pt.otherCharges) s += ` | Other Charges: ₹${pt.otherCharges}`;
-    if (pt.notes) s += ` | Notes: ${pt.notes}`;
-    return s;
+    const summary = paymentTermsSummary(pt);
+    if (summary) {
+      return summary + (pt?.notes ? ` | Notes: ${pt.notes}` : '');
+    }
+    return vendor?.paymentTerms || 'N/A';
+  };
+
+  // Pre-build payment schedule from PO paymentTerms (slots/credit/hybrid)
+  const buildScheduleFromPaymentTerms = () => {
+    const pt = po?.paymentTerms;
+    if (!pt) return null;
+    if (pt.paymentType === 'Payment with Slots' && (pt.slots || []).length > 0) {
+      return pt.slots.map((s, i) => ({
+        label: s.label || (i === 0 ? 'Advance' : `Slot ${i}`),
+        amount: String(s.amount || ''),
+        dueDate: s.dueDate || '',
+        narration: s.narration || ''
+      }));
+    }
+    if (pt.paymentType === 'Hybrid') {
+      const adv = Number(pt.advanceAmount || 0);
+      const bal = Number(pt.balanceAmount || (Number(po?.totalAmount || 0) - adv));
+      return [
+        { label: 'Advance', amount: String(adv || ''), dueDate: '', narration: `${pt.advancePercent || ''}% advance` },
+        { label: 'Balance', amount: String(bal || ''), dueDate: pt.creditDays ? '' : '', narration: pt.creditDays ? `On ${pt.creditDays} days credit` : 'On dispatch' }
+      ];
+    }
+    return null;
   };
 
   const getDefaults = () => {
@@ -63,12 +85,28 @@ export const SendPODialog = ({ open, onOpenChange, po, vendor, billingLocation, 
   React.useEffect(() => {
     if (open && po && vendor) {
       setEmailData(getDefaults());
-      setIsSplitPayment(false);
-      setFullPayment({ dueDate: '', narration: '' });
-      setSplits(makeInitialSplits());
+      // Pre-fill from PO payment terms if available
+      const prebuilt = buildScheduleFromPaymentTerms();
+      const pt = po?.paymentTerms;
+      if (prebuilt && prebuilt.length > 0) {
+        setIsSplitPayment(true);
+        setSplits(prebuilt);
+        setFullPayment({ dueDate: '', narration: '' });
+      } else if (pt?.paymentType === 'Credit') {
+        setIsSplitPayment(false);
+        setFullPayment({
+          dueDate: pt.dueDate || '',
+          narration: `Credit ${pt.creditDays === 'Custom' ? pt.customCreditDays : pt.creditDays} days from PO date`
+        });
+        setSplits(makeInitialSplits());
+      } else {
+        setIsSplitPayment(false);
+        setFullPayment({ dueDate: '', narration: '' });
+        setSplits(makeInitialSplits());
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, type]);
+  }, [open, type, po?.id]);
 
   const splitTotal = splits.reduce((s, sp) => s + parseFloat(sp.amount || 0), 0);
   const balanceDiff = totalAmount - splitTotal;
