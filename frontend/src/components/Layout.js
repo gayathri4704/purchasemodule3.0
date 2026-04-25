@@ -6,53 +6,65 @@ import {
   CaretRight, Cube
 } from '@phosphor-icons/react';
 
-const menuGroups = [
+const modules = [
   {
-    label: 'Analytics',
-    items: [
-      { path: '/dashboard', label: 'Dashboard', icon: ChartBar },
-    ]
-  },
-  {
-    label: 'Catalogue',
-    items: [
-      { path: '/products',       label: 'Products',        icon: Package },
-      { path: '/vendors',        label: 'Vendors',         icon: UsersThree },
-      { path: '/vendor-products',label: 'Vendor Products', icon: Cube },
-      { path: '/vendor-mapping', label: 'Vendor Mapping',  icon: LinkSimple },
-    ]
-  },
-  {
+    key: 'procurement',
     label: 'Procurement',
-    items: [
-      { path: '/purchase-request',  label: 'Purchase Request',  icon: ShoppingCart },
-      { path: '/purchase-orders',   label: 'Purchase Orders',   icon: FileText },
-      { path: '/purchase-tracker',  label: 'Purchase Tracker',  icon: ClipboardText },
+    icon: ShoppingCart,
+    pages: [
+      { path: '/dashboard',         label: 'Dashboard' },
+      { path: '/purchase-request',  label: 'Purchase Request' },
+      { path: '/purchase-orders',   label: 'Purchase Order' },
+      { path: '/products',          label: 'Products' },
     ]
   },
   {
-    label: 'Finance & Reports',
-    items: [
-      { path: '/vendor-ledger', label: 'Vendor Ledger', icon: Wallet },
-      { path: '/po-reports',    label: 'PO Reports',    icon: ChartLine },
+    key: 'tracker',
+    label: 'Purchase Tracker',
+    icon: ClipboardText,
+    pages: [
+      { path: '/purchase-tracker', label: 'Purchase Tracker' }
+    ]
+  },
+  {
+    key: 'vendor',
+    label: 'Vendor',
+    icon: UsersThree,
+    pages: [
+      { path: '/vendors',         label: 'Vendor Details' },
+      { path: '/vendor-products', label: 'Vendor Product' },
+      { path: '/vendor-mapping',  label: 'Vendor Mapping' }
+    ]
+  },
+  {
+    key: 'reports',
+    label: 'Reports',
+    icon: ChartLine,
+    pages: [
+      { path: '/vendor-ledger', label: 'Vendor Ledger' },
+      { path: '/po-ledger',     label: 'PO Ledger' },
+      { path: '/po-reports',    label: 'PO Reports' }
     ]
   }
 ];
 
-const allItems = menuGroups.flatMap(g => g.items);
+const findActiveModule = (pathname) =>
+  modules.find(m => m.pages.some(p => p.path === pathname)) || modules[0];
 
 export const Layout = () => {
   const location = useLocation();
-  const currentLabel = allItems.find(item => item.path === location.pathname)?.label || 'ERP';
+  const activeModule = findActiveModule(location.pathname);
+  const activePage = activeModule.pages.find(p => p.path === location.pathname) || activeModule.pages[0];
+  const showTabBar = activeModule.pages.length > 1;
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: '#F1F5F9' }}>
 
-      {/* ── Sidebar ─────────────────────────────────────────── */}
+      {/* ── Sidebar — modules only ─────────────────────────── */}
       <aside
         className="flex flex-col flex-shrink-0 overflow-y-auto"
         style={{
-          width: '240px',
+          width: '232px',
           background: '#0F172A',
           borderRight: '1px solid rgba(255,255,255,0.06)'
         }}
@@ -73,30 +85,27 @@ export const Layout = () => {
           </div>
         </div>
 
-        {/* Nav Groups */}
-        <nav className="flex-1 px-3 py-2">
-          {menuGroups.map(group => (
-            <div key={group.label} className="mb-5">
-              <p className="text-xs font-semibold uppercase tracking-widest px-3 mb-2" style={{ color: '#334155', letterSpacing: '0.12em' }}>
-                {group.label}
-              </p>
-              {group.items.map(item => {
-                const Icon = item.icon;
-                const isActive = location.pathname === item.path;
-                return (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    data-testid={`nav-${item.label.toLowerCase().replace(/\s+/g, '-')}`}
-                    className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
-                  >
-                    <Icon size={17} weight={isActive ? 'fill' : 'regular'} style={{ flexShrink: 0 }} />
-                    <span>{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+        {/* Modules */}
+        <nav className="flex-1 px-3 py-4">
+          <p className="text-xs font-semibold uppercase tracking-widest px-3 mb-3" style={{ color: '#334155', letterSpacing: '0.12em' }}>
+            Modules
+          </p>
+          {modules.map(mod => {
+            const Icon = mod.icon;
+            const isActive = mod.key === activeModule.key;
+            const dest = mod.pages[0].path;
+            return (
+              <Link
+                key={mod.key}
+                to={dest}
+                data-testid={`nav-module-${mod.key}`}
+                className={`sidebar-nav-item ${isActive ? 'active' : ''}`}
+              >
+                <Icon size={18} weight={isActive ? 'fill' : 'regular'} style={{ flexShrink: 0 }} />
+                <span>{mod.label}</span>
+              </Link>
+            );
+          })}
         </nav>
 
         {/* User Profile */}
@@ -129,14 +138,18 @@ export const Layout = () => {
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)'
           }}
         >
-          {/* Breadcrumb */}
           <div className="flex items-center gap-2 text-sm">
             <span style={{ color: '#94A3B8', fontWeight: 500 }}>ProcureSync</span>
             <CaretRight size={13} style={{ color: '#CBD5E1' }} />
-            <span style={{ color: '#0F172A', fontWeight: 600 }}>{currentLabel}</span>
+            <span style={{ color: '#475569', fontWeight: 500 }}>{activeModule.label}</span>
+            {showTabBar && (
+              <>
+                <CaretRight size={13} style={{ color: '#CBD5E1' }} />
+                <span style={{ color: '#0F172A', fontWeight: 600 }}>{activePage.label}</span>
+              </>
+            )}
           </div>
 
-          {/* Right actions */}
           <div className="flex items-center gap-3">
             <button
               className="relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors"
@@ -163,6 +176,37 @@ export const Layout = () => {
             </div>
           </div>
         </header>
+
+        {/* Top tab bar — sub-pages of active module */}
+        {showTabBar && (
+          <div
+            className="flex items-center gap-1 px-8 flex-shrink-0 overflow-x-auto"
+            style={{
+              background: '#FFFFFF',
+              borderBottom: '1px solid #E2E8F0',
+              height: '46px'
+            }}
+            data-testid="module-tabbar"
+          >
+            {activeModule.pages.map(p => {
+              const isActive = p.path === location.pathname;
+              return (
+                <Link
+                  key={p.path}
+                  to={p.path}
+                  data-testid={`tab-${p.label.toLowerCase().replace(/\s+/g, '-')}`}
+                  className="relative inline-flex items-center px-4 h-full text-sm font-semibold transition-colors"
+                  style={{
+                    color: isActive ? '#1D4ED8' : '#64748B',
+                    borderBottom: isActive ? '2px solid #2563EB' : '2px solid transparent'
+                  }}
+                >
+                  {p.label}
+                </Link>
+              );
+            })}
+          </div>
+        )}
 
         {/* Page Content */}
         <main className="flex-1 overflow-auto" style={{ background: '#F1F5F9' }}>

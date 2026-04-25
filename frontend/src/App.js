@@ -15,6 +15,7 @@ import { Accounts } from './pages/Accounts';
 import { PurchaseTracker } from './pages/PurchaseTracker';
 import { VendorLedger } from './pages/VendorLedger';
 import { POReports } from './pages/POReports';
+import { POLedger } from './pages/POLedger';
 import { Toaster } from './components/ui/sonner';
 
 function App() {
@@ -35,6 +36,7 @@ function App() {
             <Route path="accounts" element={<Accounts />} />
             <Route path="purchase-tracker" element={<PurchaseTracker />} />
             <Route path="vendor-ledger" element={<VendorLedger />} />
+            <Route path="po-ledger" element={<POLedger />} />
             <Route path="po-reports" element={<POReports />} />
           </Route>
         </Routes>
