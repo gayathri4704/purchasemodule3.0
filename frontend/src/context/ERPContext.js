@@ -13,36 +13,71 @@ export const useERP = () => {
 const STORAGE_KEY = 'erp_data';
 
 // ─── Payment Terms summary helper ──────────────────────────────────────────
-// Renders a one-line summary of any paymentTerms object (slots/credit/hybrid/legacy)
+// Renders a one-line summary of any paymentTerms object — MD/Approver friendly.
+// Shapes supported: Full Payment, Advance, Credit, Payment with Slots, Hybrid, Custom
+// + legacy values (Slots, Credit Days, Milestone, Full Payment).
 export const paymentTermsSummary = (pt) => {
   if (!pt || !pt.paymentType) return '';
   const t = pt.paymentType;
   const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  const dateStr = (d) => {
+    if (!d) return '';
+    // Normalise YYYY-MM-DD → DD/MM/YYYY for display
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : d;
+  };
 
-  if (t === 'Payment with Slots' || t === 'Slots') {
+  if (t === 'Full Payment') {
+    const cond = pt.condition ? ` ${pt.condition}` : '';
+    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
+    return `Full Payment${cond}${due}`.trim();
+  }
+
+  if (t === 'Advance') {
+    const isPct = (pt.advanceMode || '%') === '%';
+    const advLabel = isPct
+      ? `${pt.advancePercent || 0}% Advance`
+      : `Advance ${fmt(pt.advanceAmount)}`;
+    const bal = pt.balanceCondition ? ` + Balance ${pt.balanceCondition}` : ' + Balance';
+    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
+    return `${advLabel}${bal}${due}`;
+  }
+
+  if (t === 'Credit' || t === 'Credit Days') {
+    const days = pt.creditDays === 'Custom' ? pt.customCreditDays : pt.creditDays;
+    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
+    return `Credit - ${days || '—'} Days${due}`;
+  }
+
+  if (t === 'Payment with Slots' || t === 'Slots' || t === 'Milestone') {
     const slots = pt.slots || [];
     if (slots.length === 0) return 'Payment with Slots';
-    return `Slots (${slots.length}): ` + slots.map((s, i) =>
-      `${s.label || 'Slot ' + (i + 1)} ${fmt(s.amount)}${s.dueDate ? ' on ' + s.dueDate : ''}`
-    ).join(' · ');
+    return slots.map((s, i) => {
+      const label = s.label || (i === 0 ? 'Advance' : `Slot ${i}`);
+      const amt = s.amount ? ` ${fmt(s.amount)}` : '';
+      const due = s.dueDate ? ` (${dateStr(s.dueDate)})` : '';
+      return `${label}${amt}${due}`;
+    }).join(' + ');
   }
-  if (t === 'Credit') {
-    const days = pt.creditDays || '';
-    const due = pt.dueDate ? ` (due ${pt.dueDate})` : '';
-    return `Credit · ${days || '—'} days${due}`;
-  }
+
   if (t === 'Hybrid') {
-    const adv = pt.advancePercent ?? '';
-    const balDays = pt.creditDays ?? '';
-    const advAmt = pt.advanceAmount ? ` ${fmt(pt.advanceAmount)}` : '';
-    const balAmt = pt.balanceAmount ? ` ${fmt(pt.balanceAmount)}` : '';
-    if (pt.preset) return `Hybrid · ${pt.preset}${adv !== '' ? ` (${adv}% advance${advAmt}, ${100 - Number(adv)}% balance${balAmt}${balDays ? ', ' + balDays + ' days credit' : ''})` : ''}`;
-    return `Hybrid · ${adv}% advance${advAmt} + balance${balAmt}${balDays ? ' · ' + balDays + ' days credit' : ''}`;
+    const adv = Number(pt.advancePercent) || 0;
+    const bal = 100 - adv;
+    const balDays = pt.creditDays;
+    const advAmt = pt.advanceAmount ? ` (${fmt(pt.advanceAmount)})` : '';
+    const balAmt = pt.balanceAmount ? ` (${fmt(pt.balanceAmount)})` : '';
+    const balPart = balDays ? `${bal}% Balance${balAmt} on ${balDays} Days Credit` : `${bal}% Balance${balAmt} on Dispatch`;
+    const due = pt.dueDate ? `, Advance Due: ${dateStr(pt.dueDate)}` : '';
+    return `${adv}% Advance${advAmt} + ${balPart}${due}`;
   }
-  // legacy paymentType values
-  let s = t;
-  if (t === 'Credit Days' && pt.creditDays) s += ` (${pt.creditDays} days)`;
-  return s;
+
+  if (t === 'Custom') {
+    const text = (pt.customText || '').trim();
+    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
+    return `Custom - ${text || '—'}${due}`;
+  }
+
+  return t;
 };
 
 // ─── Compute due date from PO date + credit days ──────────────────────────

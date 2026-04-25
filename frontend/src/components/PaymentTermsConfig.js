@@ -1,33 +1,42 @@
 import React, { useEffect, useMemo } from 'react';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { Textarea } from './ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Plus, X, Warning, CheckCircle } from '@phosphor-icons/react';
-import { computeDueDate } from '../context/ERPContext';
+import { computeDueDate, paymentTermsSummary } from '../context/ERPContext';
 
-const PAYMENT_TYPES = ['Payment with Slots', 'Credit', 'Hybrid'];
-const HYBRID_PRESETS = [
-  { id: '25/75', label: '25% advance + 75% balance', advance: 25 },
-  { id: '50/50', label: '50% advance + 50% balance', advance: 50 },
-  { id: '50+credit', label: '50% advance + balance on credit', advance: 50, hasCredit: true }
+const PAYMENT_TYPES = [
+  'Full Payment',
+  'Advance',
+  'Credit',
+  'Payment with Slots',
+  'Hybrid',
+  'Custom'
 ];
-const CREDIT_DAY_OPTIONS = ['30', '45', 'Custom'];
+
+const CREDIT_DAY_OPTIONS = ['15', '30', '45', '60', '90', 'Custom'];
 
 const round2 = (v) => Math.round(v * 100) / 100;
+const fmt = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
 export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, dataTestId = 'payment-terms-config' }) => {
-  const pt = value || { paymentType: 'Payment with Slots', slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }] };
-
+  const pt = value || { paymentType: 'Full Payment' };
   const set = (patch) => onChange({ ...pt, ...patch });
 
-  // ── Slots maths
-  const slots = pt.slots || [];
-  const slotTotal = slots.reduce((s, x) => s + (parseFloat(x.amount) || 0), 0);
-  const slotDiff = round2((Number(totalAmount) || 0) - slotTotal);
-  const slotsBalanced = totalAmount > 0 && Math.abs(slotDiff) < 0.01;
-  const slotsOver = totalAmount > 0 && slotDiff < -0.01;
+  // ── Type switch — initialise only the fields that type needs ─────────────
+  const switchType = (newType) => {
+    if (newType === pt.paymentType) return;
+    const base = { paymentType: newType, notes: pt.notes || '' };
+    if (newType === 'Full Payment')         onChange({ ...base, dueDate: '', condition: 'On delivery' });
+    else if (newType === 'Advance')         onChange({ ...base, advanceMode: '%', advancePercent: 30, advanceAmount: '', dueDate: '', balanceCondition: 'Before delivery' });
+    else if (newType === 'Credit')          onChange({ ...base, creditDays: '30', customCreditDays: '', dueDate: '' });
+    else if (newType === 'Payment with Slots') onChange({ ...base, slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }] });
+    else if (newType === 'Hybrid')          onChange({ ...base, advancePercent: 50, creditDays: '30', dueDate: '' });
+    else if (newType === 'Custom')          onChange({ ...base, customText: '', dueDate: '' });
+  };
 
-  // ── Credit due date auto-calc
+  // ── Credit due-date auto-calc ────────────────────────────────────────────
   const creditDueDate = useMemo(() => {
     if (pt.paymentType !== 'Credit') return '';
     return computeDueDate(poDate, pt.creditDays === 'Custom' ? pt.customCreditDays : pt.creditDays);
@@ -40,7 +49,15 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creditDueDate]);
 
-  // ── Hybrid maths
+  // ── Advance maths ────────────────────────────────────────────────────────
+  const advanceAmt = useMemo(() => {
+    if (pt.paymentType !== 'Advance') return 0;
+    if (pt.advanceMode === '%') return round2((Number(totalAmount) || 0) * (Number(pt.advancePercent) || 0) / 100);
+    return round2(Number(pt.advanceAmount) || 0);
+  }, [pt.paymentType, pt.advanceMode, pt.advancePercent, pt.advanceAmount, totalAmount]);
+  const advanceBalance = round2((Number(totalAmount) || 0) - advanceAmt);
+
+  // ── Hybrid maths ─────────────────────────────────────────────────────────
   const hybridAdv = Number(pt.advancePercent) || 0;
   const hybridAdvAmt = round2((Number(totalAmount) || 0) * hybridAdv / 100);
   const hybridBalAmt = round2((Number(totalAmount) || 0) - hybridAdvAmt);
@@ -53,35 +70,12 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pt.paymentType, hybridAdv, totalAmount]);
 
-  // ── Type switch — initialize sensible defaults
-  const switchType = (newType) => {
-    if (newType === pt.paymentType) return;
-    if (newType === 'Payment with Slots') {
-      onChange({
-        paymentType: newType,
-        slots: [{ label: 'Advance', amount: '', dueDate: '', narration: '' }],
-        notes: pt.notes || ''
-      });
-    } else if (newType === 'Credit') {
-      onChange({
-        paymentType: newType,
-        creditDays: '30',
-        customCreditDays: '',
-        dueDate: '',
-        notes: pt.notes || ''
-      });
-    } else {
-      // Hybrid
-      onChange({
-        paymentType: newType,
-        preset: '50/50',
-        advancePercent: 50,
-        creditDays: '',
-        customCreditDays: '',
-        notes: pt.notes || ''
-      });
-    }
-  };
+  // ── Slots maths ──────────────────────────────────────────────────────────
+  const slots = pt.slots || [];
+  const slotTotal = slots.reduce((s, x) => s + (parseFloat(x.amount) || 0), 0);
+  const slotDiff = round2((Number(totalAmount) || 0) - slotTotal);
+  const slotsBalanced = totalAmount > 0 && Math.abs(slotDiff) < 0.01;
+  const slotsOver = totalAmount > 0 && slotDiff < -0.01;
 
   const updateSlot = (idx, field, val) => {
     const next = slots.map((s, i) => (i === idx ? { ...s, [field]: val } : s));
@@ -97,7 +91,6 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
     }
     set({ slots: next });
   };
-
   const addSlot = () => {
     const remaining = totalAmount > 0 ? round2(Math.max(0, totalAmount - slotTotal)) : 0;
     const next = [...slots, {
@@ -108,7 +101,6 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
     }];
     set({ slots: next });
   };
-
   const removeSlot = (idx) => {
     if (slots.length <= 1) return;
     const next = slots.filter((_, i) => i !== idx).map((s, i) => ({
@@ -117,8 +109,11 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
     set({ slots: next });
   };
 
+  const summary = paymentTermsSummary(pt);
+
   return (
     <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-4" data-testid={dataTestId}>
+      {/* Type selector — always visible */}
       <div className="grid md:grid-cols-3 gap-4">
         <div>
           <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Payment Type *</Label>
@@ -129,24 +124,104 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
             </SelectContent>
           </Select>
         </div>
-        <div className="md:col-span-2">
-          <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Notes / Conditions</Label>
-          <Input
-            value={pt.notes || ''}
-            onChange={e => set({ notes: e.target.value })}
-            placeholder="e.g. Subject to delivery acceptance; balance after install"
-            className="mt-1"
-            data-testid="payment-notes-input"
-          />
-        </div>
       </div>
+
+      {/* FULL PAYMENT */}
+      {pt.paymentType === 'Full Payment' && (
+        <div className="grid md:grid-cols-2 gap-4">
+          <div>
+            <Label className="text-xs font-semibold text-slate-500">Due Date</Label>
+            <Input type="date" value={pt.dueDate || ''} onChange={e => set({ dueDate: e.target.value })} className="mt-1" data-testid="full-due-date" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-slate-500">Condition</Label>
+            <Input value={pt.condition || ''} onChange={e => set({ condition: e.target.value })} placeholder="e.g. On delivery, On dispatch" className="mt-1" data-testid="full-condition" />
+          </div>
+        </div>
+      )}
+
+      {/* ADVANCE */}
+      {pt.paymentType === 'Advance' && (
+        <div className="space-y-3">
+          <div className="grid md:grid-cols-4 gap-3">
+            <div>
+              <Label className="text-xs font-semibold text-slate-500">Advance As</Label>
+              <Select value={pt.advanceMode || '%'} onValueChange={v => set({ advanceMode: v })}>
+                <SelectTrigger className="mt-1" data-testid="advance-mode"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="%">Percentage</SelectItem>
+                  <SelectItem value="₹">Amount (₹)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {pt.advanceMode === '%' ? (
+              <>
+                <div>
+                  <Label className="text-xs font-semibold text-slate-500">Advance %</Label>
+                  <Input type="number" min="0" max="100" value={pt.advancePercent ?? ''} onChange={e => set({ advancePercent: e.target.value })} className="mt-1" data-testid="advance-pct" />
+                </div>
+                <div>
+                  <Label className="text-xs font-semibold text-slate-500">Advance Amount</Label>
+                  <Input value={fmt(advanceAmt)} readOnly className="mt-1 bg-slate-100" />
+                </div>
+              </>
+            ) : (
+              <div className="md:col-span-2">
+                <Label className="text-xs font-semibold text-slate-500">Advance Amount (₹)</Label>
+                <Input type="number" min="0" value={pt.advanceAmount ?? ''} onChange={e => set({ advanceAmount: e.target.value })} className="mt-1" data-testid="advance-amt" />
+              </div>
+            )}
+            <div>
+              <Label className="text-xs font-semibold text-slate-500">Advance Due Date</Label>
+              <Input type="date" value={pt.dueDate || ''} onChange={e => set({ dueDate: e.target.value })} className="mt-1" data-testid="advance-due-date" />
+            </div>
+          </div>
+          <div className="grid md:grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs font-semibold text-slate-500">Balance Condition</Label>
+              <Input value={pt.balanceCondition || ''} onChange={e => set({ balanceCondition: e.target.value })} placeholder="e.g. Before delivery, On dispatch" className="mt-1" data-testid="advance-balance-cond" />
+            </div>
+            <div>
+              <Label className="text-xs font-semibold text-slate-500">Balance Amount</Label>
+              <Input value={fmt(advanceBalance)} readOnly className="mt-1 bg-slate-100" />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CREDIT */}
+      {pt.paymentType === 'Credit' && (
+        <div className="grid md:grid-cols-3 gap-4">
+          <div>
+            <Label className="text-xs font-semibold text-slate-500">Credit Period *</Label>
+            <Select value={pt.creditDays || '30'} onValueChange={v => set({ creditDays: v })}>
+              <SelectTrigger className="mt-1" data-testid="credit-days-select"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {CREDIT_DAY_OPTIONS.map(o => <SelectItem key={o} value={o}>{o === 'Custom' ? 'Custom days' : `${o} days`}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          {pt.creditDays === 'Custom' && (
+            <div>
+              <Label className="text-xs font-semibold text-slate-500">Custom Days *</Label>
+              <Input type="number" min="1" value={pt.customCreditDays || ''} onChange={e => set({ customCreditDays: e.target.value })} className="mt-1" data-testid="custom-credit-days" />
+            </div>
+          )}
+          <div>
+            <Label className="text-xs font-semibold text-slate-500">Due Date {creditDueDate ? '(auto)' : ''}</Label>
+            <Input type="date" value={pt.dueDate || creditDueDate} onChange={e => set({ dueDate: e.target.value })} className="mt-1 bg-slate-50" data-testid="credit-due-date" />
+          </div>
+        </div>
+      )}
 
       {/* PAYMENT WITH SLOTS */}
       {pt.paymentType === 'Payment with Slots' && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-widest text-slate-600">Slots</span>
-            <span className="text-xs text-slate-500">Total of all slots must equal PO total ₹{Number(totalAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+            {totalAmount > 0 && (
+              <span className="text-xs text-slate-500">Total of all slots must equal {fmt(totalAmount)}</span>
+            )}
           </div>
           {slots.map((slot, idx) => (
             <div key={idx} className="bg-white rounded-md p-3 border border-slate-200 grid grid-cols-12 gap-3 items-end" data-testid={`payment-slot-${idx}`}>
@@ -180,75 +255,76 @@ export const PaymentTermsConfig = ({ value, onChange, totalAmount = 0, poDate, d
           </button>
           {totalAmount > 0 && (
             <div className={`flex items-center justify-between text-xs font-semibold px-3 py-2 rounded-md border ${slotsBalanced ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : slotsOver ? 'bg-red-50 text-red-700 border-red-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`} data-testid="slots-balance">
-              <span>Allocated: ₹{slotTotal.toLocaleString('en-IN', { maximumFractionDigits: 2 })} / ₹{Number(totalAmount).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>
+              <span>Allocated: {fmt(slotTotal)} / {fmt(totalAmount)}</span>
               <span className="flex items-center gap-1">
                 {slotsBalanced ? (<><CheckCircle size={14} weight="fill" /> Balanced</>)
-                  : slotsOver ? (<><Warning size={14} weight="fill" /> Over by ₹{Math.abs(slotDiff).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</>)
-                  : (<><Warning size={14} weight="fill" /> ₹{slotDiff.toLocaleString('en-IN', { maximumFractionDigits: 2 })} remaining</>)}
+                  : slotsOver ? (<><Warning size={14} weight="fill" /> Over by {fmt(Math.abs(slotDiff))}</>)
+                  : (<><Warning size={14} weight="fill" /> {fmt(slotDiff)} remaining</>)}
               </span>
             </div>
           )}
         </div>
       )}
 
-      {/* CREDIT */}
-      {pt.paymentType === 'Credit' && (
-        <div className="grid md:grid-cols-3 gap-4">
+      {/* HYBRID — only essentials */}
+      {pt.paymentType === 'Hybrid' && (
+        <div className="grid md:grid-cols-3 gap-3">
           <div>
-            <Label className="text-xs font-semibold text-slate-500">Credit Period *</Label>
-            <Select value={pt.creditDays || '30'} onValueChange={v => set({ creditDays: v })}>
-              <SelectTrigger className="mt-1" data-testid="credit-days-select"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {CREDIT_DAY_OPTIONS.map(o => <SelectItem key={o} value={o}>{o === 'Custom' ? 'Custom days' : `${o} days`}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <Label className="text-xs font-semibold text-slate-500">Advance %</Label>
+            <Input type="number" min="0" max="100" value={pt.advancePercent ?? ''} onChange={e => set({ advancePercent: Number(e.target.value) })} className="mt-1" data-testid="hybrid-advance-pct" />
+            <span className="text-[11px] text-slate-500">= {fmt(hybridAdvAmt)} advance, {fmt(hybridBalAmt)} balance</span>
           </div>
-          {pt.creditDays === 'Custom' && (
-            <div>
-              <Label className="text-xs font-semibold text-slate-500">Custom Days *</Label>
-              <Input type="number" min="1" value={pt.customCreditDays || ''} onChange={e => set({ customCreditDays: e.target.value })} className="mt-1" data-testid="custom-credit-days" />
-            </div>
-          )}
           <div>
-            <Label className="text-xs font-semibold text-slate-500">Due Date (auto)</Label>
-            <Input type="date" value={pt.dueDate || creditDueDate} onChange={e => set({ dueDate: e.target.value })} className="mt-1 bg-slate-100" data-testid="credit-due-date" />
+            <Label className="text-xs font-semibold text-slate-500">Credit Days on Balance</Label>
+            <Input type="number" min="0" value={pt.creditDays || ''} onChange={e => set({ creditDays: e.target.value })} className="mt-1" placeholder="0 = on dispatch" data-testid="hybrid-credit-days" />
+          </div>
+          <div>
+            <Label className="text-xs font-semibold text-slate-500">Advance Due Date</Label>
+            <Input type="date" value={pt.dueDate || ''} onChange={e => set({ dueDate: e.target.value })} className="mt-1" data-testid="hybrid-due-date" />
           </div>
         </div>
       )}
 
-      {/* HYBRID */}
-      {pt.paymentType === 'Hybrid' && (
-        <div className="space-y-3">
-          <div>
-            <Label className="text-xs font-semibold text-slate-500">Preset *</Label>
-            <div className="grid md:grid-cols-3 gap-2 mt-1">
-              {HYBRID_PRESETS.map(p => (
-                <button
-                  key={p.id} type="button"
-                  onClick={() => set({ preset: p.id, advancePercent: p.advance, creditDays: p.hasCredit ? (pt.creditDays || '30') : '' })}
-                  className={`px-3 py-2 rounded-md border text-xs font-semibold transition-colors ${pt.preset === p.id ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
-                  data-testid={`hybrid-preset-${p.id}`}
-                >{p.label}</button>
-              ))}
-            </div>
+      {/* CUSTOM */}
+      {pt.paymentType === 'Custom' && (
+        <div className="grid md:grid-cols-3 gap-3">
+          <div className="md:col-span-2">
+            <Label className="text-xs font-semibold text-slate-500">Custom Payment Terms *</Label>
+            <Textarea
+              value={pt.customText || ''}
+              onChange={e => set({ customText: e.target.value })}
+              placeholder="e.g. 20% advance after PO, 40% on dispatch, 40% after delivery"
+              className="mt-1 min-h-[72px]"
+              data-testid="custom-text"
+            />
           </div>
-          <div className="grid md:grid-cols-4 gap-3">
-            <div>
-              <Label className="text-xs font-semibold text-slate-500">Advance %</Label>
-              <Input type="number" min="0" max="100" value={pt.advancePercent ?? ''} onChange={e => set({ advancePercent: Number(e.target.value), preset: 'custom' })} className="mt-1" data-testid="hybrid-advance-pct" />
-            </div>
-            <div>
-              <Label className="text-xs font-semibold text-slate-500">Advance Amount</Label>
-              <Input value={`₹${hybridAdvAmt.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`} readOnly className="mt-1 bg-slate-100" data-testid="hybrid-advance-amt" />
-            </div>
-            <div>
-              <Label className="text-xs font-semibold text-slate-500">Balance Amount</Label>
-              <Input value={`₹${hybridBalAmt.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`} readOnly className="mt-1 bg-slate-100" data-testid="hybrid-balance-amt" />
-            </div>
-            <div>
-              <Label className="text-xs font-semibold text-slate-500">Credit Days on Balance</Label>
-              <Input type="number" min="0" value={pt.creditDays || ''} onChange={e => set({ creditDays: e.target.value })} className="mt-1" placeholder="0 = on dispatch" data-testid="hybrid-credit-days" />
-            </div>
+          <div>
+            <Label className="text-xs font-semibold text-slate-500">Due Date</Label>
+            <Input type="date" value={pt.dueDate || ''} onChange={e => set({ dueDate: e.target.value })} className="mt-1" data-testid="custom-due-date" />
+          </div>
+        </div>
+      )}
+
+      {/* Optional notes — common to all types except Custom (which has its own free text) */}
+      {pt.paymentType && pt.paymentType !== 'Custom' && (
+        <div>
+          <Label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Notes (optional)</Label>
+          <Input
+            value={pt.notes || ''}
+            onChange={e => set({ notes: e.target.value })}
+            placeholder="Any additional condition for the supplier"
+            className="mt-1"
+            data-testid="payment-notes-input"
+          />
+        </div>
+      )}
+
+      {/* AUTO SUMMARY — shown to MD/Approver */}
+      {summary && (
+        <div className="border-t border-slate-200 pt-3" data-testid="payment-terms-summary">
+          <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-1">MD Review Summary</div>
+          <div className="text-sm font-semibold text-slate-800 bg-blue-50 border border-blue-100 px-3 py-2 rounded-md">
+            Payment Terms: {summary}
           </div>
         </div>
       )}

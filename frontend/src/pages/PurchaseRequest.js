@@ -1186,19 +1186,7 @@ export const PurchaseRequest = () => {
         </div>
       </div>
 
-      {/* Payment Terms */}
-      <div className="bg-white border border-slate-100 rounded-xl p-6 mb-5" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
-        <h2 className="text-xs font-bold uppercase tracking-widest text-slate-400 mb-4">
-          Payment Terms <span className="text-[10px] text-slate-300 normal-case tracking-normal">(flows to PO → Tracker → All teams)</span>
-        </h2>
-        <PaymentTermsConfig
-          value={paymentTerms}
-          onChange={setPaymentTerms}
-          totalAmount={selectionGrid.reduce((s, it) => s + (Number(it.quantity) || 0) * (Number(it.rate) || 0) * (1 - (Number(it.discount) || 0) / 100) * (1 + (Number(it.gstPercentage) || 0) / 100), 0)}
-          poDate={new Date().toISOString().split('T')[0]}
-          dataTestId="pr-payment-terms"
-        />
-      </div>
+      {/* Payment Terms are configured at the time of PO generation in the PR detail page. */}
 
       {/* Product Information — inline row table */}
       <div className="bg-white border border-slate-100 rounded-xl mb-5 overflow-hidden" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
