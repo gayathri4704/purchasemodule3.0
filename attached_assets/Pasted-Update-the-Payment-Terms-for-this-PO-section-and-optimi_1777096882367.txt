@@ -1,0 +1,65 @@
+Update the Payment Terms for this PO section and optimize the UI to be clean and compact.
+
+Remove the label “MD Review Summary”
+Do not show the words MD Review Summary anywhere.
+Keep only the final summary line as a clean preview.
+Reduce too many boxes / fields
+Current Payment Terms card looks too crowded.
+Show only required fields based on selected Payment Type.
+Do not display unnecessary boxes at the same time.
+Make the layout compact, clean, and easy to review.
+Advance Payment
+Add Balance Due Date field.
+Required fields only:
+Advance As: Percentage / Amount
+Advance % or Advance Amount
+Advance Due Date
+Balance Amount
+Balance Due Date
+Balance Condition
+Notes
+Auto-calculate Advance Amount and Balance Amount.
+Final summary example:
+Payment Terms: 25% Advance ₹21,240 Due: 06/05/2026 + Balance ₹63,720 Due: 20/05/2026 Before Delivery
+Hybrid Payment
+Show Advance Amount and Balance Amount clearly.
+Add Balance Due Date field.
+Required fields only:
+Advance %
+Advance Due Date
+Credit Days on Balance
+Balance Due Date
+Notes
+Auto-calculate Advance Amount and Balance Amount.
+Final summary example:
+Payment Terms: 50% Advance ₹42,480 Due: 06/05/2026 + Balance ₹42,480 on 30 Days Credit Due: 05/06/2026
+Custom Payment Terms
+Custom should support flexible input.
+Add optional fields:
+Custom Terms Text
+Advance As: Percentage / Amount
+Advance % or Advance Amount
+Advance Due Date
+Balance Amount
+Balance Due Date
+Notes
+Do not force all fields if not needed.
+Final summary should update based on filled values.
+Example:
+Payment Terms: Custom - 20% Advance ₹16,992 Due: 06/05/2026 + Balance ₹67,968 Due: 25/05/2026
+Credit Payment
+Add Credit Amount field.
+Credit Amount should auto-fill from total PO amount but allow override if needed.
+Required fields only:
+Credit Period
+Credit Amount
+Due Date
+Notes
+Final summary example:
+Payment Terms: Credit ₹84,960 - 30 Days, Due: 25/05/2026
+General Rules
+Keep the card optimized and less crowded.
+Use a single clean summary/preview line at the bottom without heading.
+All amount fields must calculate correctly using selected PO total.
+Due date must be available wherever a payment amount or balance amount exists.
+Payment Terms details and summary must save and flow correctly to PO, Purchase Tracker, Accounts, Vendor, Warehouse, Vendor Ledger, and PO Reports.

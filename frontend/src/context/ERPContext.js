@@ -35,18 +35,21 @@ export const paymentTermsSummary = (pt) => {
 
   if (t === 'Advance') {
     const isPct = (pt.advanceMode || '%') === '%';
-    const advLabel = isPct
-      ? `${pt.advancePercent || 0}% Advance`
+    const advHead = isPct
+      ? `${pt.advancePercent || 0}% Advance${pt.advanceAmount ? ' ' + fmt(pt.advanceAmount) : ''}`
       : `Advance ${fmt(pt.advanceAmount)}`;
-    const bal = pt.balanceCondition ? ` + Balance ${pt.balanceCondition}` : ' + Balance';
-    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
-    return `${advLabel}${bal}${due}`;
+    const advDue = pt.dueDate ? ` Due: ${dateStr(pt.dueDate)}` : '';
+    const balAmt = pt.balanceAmount ? ` ${fmt(pt.balanceAmount)}` : '';
+    const balDue = pt.balanceDueDate ? ` Due: ${dateStr(pt.balanceDueDate)}` : '';
+    const balCond = pt.balanceCondition ? ` ${pt.balanceCondition}` : '';
+    return `${advHead}${advDue} + Balance${balAmt}${balDue}${balCond}`.trim();
   }
 
   if (t === 'Credit' || t === 'Credit Days') {
     const days = pt.creditDays === 'Custom' ? pt.customCreditDays : pt.creditDays;
-    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
-    return `Credit - ${days || '—'} Days${due}`;
+    const amt = pt.creditAmount ? ` ${fmt(pt.creditAmount)}` : '';
+    const due = pt.dueDate ? `, Due: ${dateStr(pt.dueDate)}` : '';
+    return `Credit${amt} - ${days || '—'} Days${due}`;
   }
 
   if (t === 'Payment with Slots' || t === 'Slots' || t === 'Milestone') {
@@ -62,19 +65,33 @@ export const paymentTermsSummary = (pt) => {
 
   if (t === 'Hybrid') {
     const adv = Number(pt.advancePercent) || 0;
-    const bal = 100 - adv;
+    const advAmt = pt.advanceAmount ? ` ${fmt(pt.advanceAmount)}` : '';
+    const advDue = pt.dueDate ? ` Due: ${dateStr(pt.dueDate)}` : '';
+    const balAmt = pt.balanceAmount ? ` ${fmt(pt.balanceAmount)}` : '';
     const balDays = pt.creditDays;
-    const advAmt = pt.advanceAmount ? ` (${fmt(pt.advanceAmount)})` : '';
-    const balAmt = pt.balanceAmount ? ` (${fmt(pt.balanceAmount)})` : '';
-    const balPart = balDays ? `${bal}% Balance${balAmt} on ${balDays} Days Credit` : `${bal}% Balance${balAmt} on Dispatch`;
-    const due = pt.dueDate ? `, Advance Due: ${dateStr(pt.dueDate)}` : '';
-    return `${adv}% Advance${advAmt} + ${balPart}${due}`;
+    const balDue = pt.balanceDueDate ? ` Due: ${dateStr(pt.balanceDueDate)}` : '';
+    const credit = balDays ? ` on ${balDays} Days Credit` : ' on Dispatch';
+    return `${adv}% Advance${advAmt}${advDue} + Balance${balAmt}${credit}${balDue}`.trim();
   }
 
   if (t === 'Custom') {
     const text = (pt.customText || '').trim();
-    const due = pt.dueDate ? `, Due Date: ${dateStr(pt.dueDate)}` : '';
-    return `Custom - ${text || '—'}${due}`;
+    const parts = [];
+    if (text) parts.push(text);
+    if (pt.advancePercent || pt.advanceAmount) {
+      const isPct = (pt.advanceMode || '%') === '%';
+      const advHead = isPct
+        ? `${pt.advancePercent || 0}% Advance${pt.advanceAmount ? ' ' + fmt(pt.advanceAmount) : ''}`
+        : `Advance ${fmt(pt.advanceAmount)}`;
+      const advDue = pt.dueDate ? ` Due: ${dateStr(pt.dueDate)}` : '';
+      parts.push(`${advHead}${advDue}`);
+    }
+    if (pt.balanceAmount || pt.balanceDueDate) {
+      const balAmt = pt.balanceAmount ? ` ${fmt(pt.balanceAmount)}` : '';
+      const balDue = pt.balanceDueDate ? ` Due: ${dateStr(pt.balanceDueDate)}` : '';
+      parts.push(`Balance${balAmt}${balDue}`.trim());
+    }
+    return parts.length === 0 ? 'Custom - —' : `Custom - ${parts.join(' + ')}`;
   }
 
   return t;
