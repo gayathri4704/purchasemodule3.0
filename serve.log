@@ -1,0 +1,195 @@
+ INFO  Accepting connections at http://localhost:5000
+ HTTP  29/4/2026 10:20:40 am ::1 GET /vendor-mapping
+ HTTP  29/4/2026 10:20:40 am ::1 Returned 200 in 327 ms
+ HTTP  29/4/2026 10:20:40 am ::1 GET /static/js/main.713ce9d8.js
+ HTTP  29/4/2026 10:20:40 am ::1 GET /static/css/main.383f660b.css
+ HTTP  29/4/2026 10:20:40 am ::1 Returned 200 in 19 ms
+ HTTP  29/4/2026 10:20:40 am ::1 Returned 200 in 82 ms
+ HTTP  29/4/2026 10:20:41 am ::1 GET /api/erp
+ HTTP  29/4/2026 10:20:41 am ::1 Returned 200 in 6 ms
+ HTTP  29/4/2026 10:20:42 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:20:42 am ::1 Returned 200 in 3 ms
+ HTTP  29/4/2026 10:21:42 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:21:42 am ::1 Returned 304 in 14 ms
+ HTTP  29/4/2026 10:21:44 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:21:44 am ::1 Returned 304 in 5 ms
+ HTTP  29/4/2026 10:21:48 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:21:48 am ::1 Returned 304 in 5 ms
+ HTTP  29/4/2026 10:21:50 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:21:50 am ::1 Returned 304 in 8 ms
+ HTTP  29/4/2026 10:21:51 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:21:51 am ::1 Returned 304 in 6 ms
+ HTTP  29/4/2026 10:24:51 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:24:51 am ::1 Returned 304 in 5 ms
+ HTTP  29/4/2026 10:25:04 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:25:04 am ::1 Returned 304 in 10 ms
+ HTTP  29/4/2026 10:25:29 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:25:29 am ::1 Returned 304 in 4 ms
+ HTTP  29/4/2026 10:25:40 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:25:40 am ::1 Returned 304 in 7 ms
+ HTTP  29/4/2026 10:25:42 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:25:42 am ::1 Returned 304 in 10 ms
+ HTTP  29/4/2026 10:47:39 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:47:39 am ::1 Returned 304 in 8 ms
+ HTTP  29/4/2026 10:47:40 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:47:40 am ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 10:51:51 am ::1 GET /vendor-mapping
+ HTTP  29/4/2026 10:51:51 am ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 10:51:51 am ::1 GET /static/js/main.713ce9d8.js
+ HTTP  29/4/2026 10:51:51 am ::1 GET /static/css/main.383f660b.css
+ HTTP  29/4/2026 10:51:51 am ::1 Returned 304 in 10 ms
+ HTTP  29/4/2026 10:51:51 am ::1 Returned 304 in 18 ms
+ HTTP  29/4/2026 10:51:51 am ::1 GET /api/erp
+ HTTP  29/4/2026 10:51:51 am ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 10:51:52 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:51:52 am ::1 Returned 304 in 2 ms
+ HTTP  29/4/2026 10:52:04 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:52:04 am ::1 Returned 304 in 4 ms
+ HTTP  29/4/2026 10:52:45 am ::1 GET /vendor-mapping
+ HTTP  29/4/2026 10:52:45 am ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 10:52:45 am ::1 GET /static/css/main.383f660b.css
+ HTTP  29/4/2026 10:52:45 am ::1 GET /static/js/main.713ce9d8.js
+ HTTP  29/4/2026 10:52:45 am ::1 Returned 304 in 14 ms
+ HTTP  29/4/2026 10:52:45 am ::1 Returned 304 in 11 ms
+ HTTP  29/4/2026 10:52:45 am ::1 GET /api/erp
+ HTTP  29/4/2026 10:52:45 am ::1 Returned 304 in 8 ms
+ HTTP  29/4/2026 10:52:46 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:52:46 am ::1 Returned 304 in 2 ms
+ HTTP  29/4/2026 10:52:47 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:52:47 am ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 10:53:31 am ::1 GET /vendor-mapping
+ HTTP  29/4/2026 10:53:31 am ::1 Returned 304 in 4 ms
+ HTTP  29/4/2026 10:53:31 am ::1 GET /static/css/main.383f660b.css
+ HTTP  29/4/2026 10:53:31 am ::1 GET /static/js/main.713ce9d8.js
+ HTTP  29/4/2026 10:53:31 am ::1 Returned 304 in 10 ms
+ HTTP  29/4/2026 10:53:31 am ::1 Returned 304 in 14 ms
+ HTTP  29/4/2026 10:53:32 am ::1 GET /api/erp
+ HTTP  29/4/2026 10:53:32 am ::1 Returned 304 in 5 ms
+ HTTP  29/4/2026 10:53:32 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:53:32 am ::1 Returned 304 in 4 ms
+ HTTP  29/4/2026 10:53:34 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:53:34 am ::1 Returned 304 in 8 ms
+ HTTP  29/4/2026 10:53:35 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 10:53:35 am ::1 Returned 304 in 8 ms
+ HTTP  29/4/2026 11:45:29 am ::1 GET /favicon.ico
+ HTTP  29/4/2026 11:45:29 am ::1 Returned 304 in 16 ms
+ HTTP  29/4/2026 1:00:30 pm ::1 GET /purchase-tracker
+ HTTP  29/4/2026 1:00:30 pm ::1 Returned 200 in 90 ms
+ HTTP  29/4/2026 1:00:30 pm ::1 GET /static/css/main.b85287cd.css
+ HTTP  29/4/2026 1:00:30 pm ::1 GET /static/js/main.54cb9a46.js
+ HTTP  29/4/2026 1:00:30 pm ::1 Returned 200 in 11 ms
+ HTTP  29/4/2026 1:00:30 pm ::1 Returned 200 in 82 ms
+ HTTP  29/4/2026 1:00:31 pm ::1 GET /api/erp
+ HTTP  29/4/2026 1:00:31 pm ::1 Returned 200 in 2 ms
+ HTTP  29/4/2026 1:00:32 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 1:00:32 pm ::1 Returned 200 in 2 ms
+ HTTP  29/4/2026 1:17:53 pm ::1 GET /
+ HTTP  29/4/2026 1:17:53 pm ::1 Returned 200 in 11 ms
+ HTTP  29/4/2026 1:17:53 pm ::1 GET /static/js/main.1e3aeba8.js
+ HTTP  29/4/2026 1:17:53 pm ::1 GET /static/css/main.b85287cd.css
+ HTTP  29/4/2026 1:17:53 pm ::1 Returned 304 in 7 ms
+ HTTP  29/4/2026 1:17:53 pm ::1 Returned 200 in 23 ms
+ HTTP  29/4/2026 1:17:53 pm ::1 GET /api/erp
+ HTTP  29/4/2026 1:17:53 pm ::1 Returned 200 in 3 ms
+ HTTP  29/4/2026 1:17:54 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 1:17:54 pm ::1 Returned 200 in 2 ms
+ HTTP  29/4/2026 1:17:58 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 1:17:58 pm ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 1:18:39 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 1:18:39 pm ::1 Returned 200 in 3 ms
+ HTTP  29/4/2026 1:20:03 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 1:20:03 pm ::1 Returned 200 in 8 ms
+ HTTP  29/4/2026 1:23:14 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 1:23:14 pm ::1 Returned 200 in 3 ms
+ HTTP  29/4/2026 1:37:14 pm ::1 GET /
+ HTTP  29/4/2026 1:37:14 pm ::1 Returned 200 in 20 ms
+ HTTP  29/4/2026 1:37:14 pm ::1 GET /static/js/main.1002f967.js
+ HTTP  29/4/2026 1:37:14 pm ::1 GET /static/css/main.b85287cd.css
+ HTTP  29/4/2026 1:37:14 pm ::1 Returned 304 in 12 ms
+ HTTP  29/4/2026 1:37:14 pm ::1 Returned 200 in 18 ms
+ HTTP  29/4/2026 1:37:14 pm ::1 GET /api/erp
+ HTTP  29/4/2026 1:37:14 pm ::1 Returned 200 in 3 ms
+ HTTP  29/4/2026 1:37:15 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 1:37:15 pm ::1 Returned 200 in 1 ms
+ HTTP  29/4/2026 1:37:16 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 1:37:16 pm ::1 Returned 304 in 2 ms
+ HTTP  29/4/2026 1:38:51 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 1:38:51 pm ::1 Returned 200 in 6 ms
+ HTTP  29/4/2026 1:39:47 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 1:39:47 pm ::1 Returned 200 in 6 ms
+ HTTP  29/4/2026 2:59:40 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 2:59:40 pm ::1 Returned 304 in 14 ms
+ HTTP  29/4/2026 2:59:41 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 2:59:41 pm ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 3:00:00 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 3:00:00 pm ::1 Returned 304 in 2 ms
+ HTTP  29/4/2026 3:00:02 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 3:00:02 pm ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 3:02:11 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 3:02:11 pm ::1 Returned 304 in 3 ms
+ HTTP  29/4/2026 3:08:31 pm ::1 GET /favicon.ico
+ HTTP  29/4/2026 3:08:31 pm ::1 Returned 404 in 54 ms
+ HTTP  29/4/2026 3:10:24 pm ::1 GET /
+ HTTP  29/4/2026 3:10:24 pm ::1 Returned 200 in 17 ms
+ HTTP  29/4/2026 3:10:24 pm ::1 GET /static/js/main.e6f82571.js
+ HTTP  29/4/2026 3:10:24 pm ::1 GET /static/css/main.b85287cd.css
+ HTTP  29/4/2026 3:10:24 pm ::1 Returned 304 in 9 ms
+ HTTP  29/4/2026 3:10:24 pm ::1 Returned 200 in 19 ms
+ HTTP  29/4/2026 3:10:24 pm ::1 GET /api/erp
+ HTTP  29/4/2026 3:10:24 pm ::1 Returned 200 in 5 ms
+ HTTP  29/4/2026 3:20:55 pm ::1 GET /
+ HTTP  29/4/2026 3:20:55 pm ::1 Returned 200 in 30 ms
+ HTTP  29/4/2026 3:20:56 pm ::1 GET /static/js/main.ea2ad21a.js
+ HTTP  29/4/2026 3:20:56 pm ::1 GET /static/css/main.432378ad.css
+ HTTP  29/4/2026 3:20:56 pm ::1 Returned 200 in 4 ms
+ HTTP  29/4/2026 3:20:56 pm ::1 Returned 200 in 14 ms
+ HTTP  29/4/2026 3:20:56 pm ::1 GET /api/erp
+ HTTP  29/4/2026 3:20:56 pm ::1 Returned 200 in 5 ms
+ HTTP  29/4/2026 3:34:58 pm ::1 GET /vendor-mapping
+ HTTP  29/4/2026 3:34:58 pm ::1 Returned 200 in 31 ms
+ HTTP  29/4/2026 3:34:59 pm ::1 GET /static/js/main.b3846ebb.js
+ HTTP  29/4/2026 3:34:59 pm ::1 GET /static/css/main.b5da61a8.css
+ HTTP  29/4/2026 3:34:59 pm ::1 Returned 200 in 5 ms
+ HTTP  29/4/2026 3:34:59 pm ::1 Returned 200 in 29 ms
+ HTTP  29/4/2026 3:34:59 pm ::1 GET /api/erp
+ HTTP  29/4/2026 3:34:59 pm ::1 Returned 200 in 2 ms
+ HTTP  29/4/2026 3:37:58 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 3:37:58 pm ::1 Returned 200 in 4 ms
+ HTTP  29/4/2026 3:45:47 pm ::1 GET /purchase-orders
+ HTTP  29/4/2026 3:45:47 pm ::1 Returned 200 in 22 ms
+ HTTP  29/4/2026 3:45:47 pm ::1 GET /static/js/main.7350dcd2.js
+ HTTP  29/4/2026 3:45:47 pm ::1 GET /static/css/main.b5da61a8.css
+ HTTP  29/4/2026 3:45:47 pm ::1 Returned 304 in 10 ms
+ HTTP  29/4/2026 3:45:47 pm ::1 Returned 200 in 25 ms
+ HTTP  29/4/2026 3:45:47 pm ::1 GET /api/erp
+ HTTP  29/4/2026 3:45:47 pm ::1 Returned 200 in 2 ms
+ HTTP  29/4/2026 3:51:54 pm ::1 GET /
+ HTTP  29/4/2026 3:51:54 pm ::1 Returned 200 in 123 ms
+ HTTP  29/4/2026 3:51:55 pm ::1 GET /static/css/main.bac972b4.css
+ HTTP  29/4/2026 3:51:55 pm ::1 GET /static/js/main.2828d834.js
+ HTTP  29/4/2026 3:51:55 pm ::1 Returned 200 in 26 ms
+ HTTP  29/4/2026 3:51:55 pm ::1 Returned 200 in 21 ms
+ HTTP  29/4/2026 3:51:55 pm ::1 GET /api/erp
+ HTTP  29/4/2026 3:51:55 pm ::1 Returned 200 in 5 ms
+ HTTP  29/4/2026 3:55:12 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 3:55:12 pm ::1 Returned 200 in 10 ms
+ HTTP  29/4/2026 3:56:07 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 3:56:07 pm ::1 Returned 200 in 9 ms
+ HTTP  29/4/2026 3:59:41 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 3:59:41 pm ::1 Returned 200 in 9 ms
+ HTTP  29/4/2026 4:00:22 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 4:00:22 pm ::1 Returned 200 in 7 ms
+ HTTP  29/4/2026 4:00:52 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 4:00:52 pm ::1 Returned 200 in 5 ms
+ HTTP  29/4/2026 4:08:26 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 4:08:26 pm ::1 Returned 200 in 4 ms
+ HTTP  29/4/2026 4:21:57 pm ::1 GET /
+ HTTP  29/4/2026 4:21:57 pm ::1 Returned 304 in 5 ms
+ HTTP  29/4/2026 4:21:57 pm ::1 GET /static/js/main.2828d834.js
+ HTTP  29/4/2026 4:21:57 pm ::1 GET /static/css/main.bac972b4.css
+ HTTP  29/4/2026 4:21:57 pm ::1 Returned 304 in 6 ms
+ HTTP  29/4/2026 4:21:57 pm ::1 Returned 304 in 45 ms
+ HTTP  29/4/2026 4:21:58 pm ::1 GET /api/erp
+ HTTP  29/4/2026 4:21:58 pm ::1 Returned 200 in 5 ms
+ HTTP  29/4/2026 4:23:52 pm ::1 PUT /api/erp
+ HTTP  29/4/2026 4:23:52 pm ::1 Returned 200 in 8 ms

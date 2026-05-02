@@ -8,7 +8,6 @@ import { computeDueDate, paymentTermsSummary } from '../context/ERPContext';
 
 const PAYMENT_TYPES = [
   'Full Payment',
-  'Advance',
   'Credit',
   'Payment with Slots',
   'Hybrid',

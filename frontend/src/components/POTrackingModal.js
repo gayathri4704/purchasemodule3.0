@@ -14,14 +14,14 @@ const fmtDateTime = (d) => {
 };
 
 const stageColors = {
-  created:   { bg: '#EFF6FF', color: '#1D4ED8', dot: '#3B82F6' },
-  sent:      { bg: '#EEF2FF', color: '#4338CA', dot: '#6366F1' },
-  ack:       { bg: '#ECFDF5', color: '#047857', dot: '#10B981' },
-  warehouse: { bg: '#FFFBEB', color: '#B45309', dot: '#D97706' },
-  accounts:  { bg: '#F5F3FF', color: '#6D28D9', dot: '#8B5CF6' },
-  payment:   { bg: '#ECFEFF', color: '#0E7490', dot: '#06B6D4' },
-  done:      { bg: '#F0FDF4', color: '#15803D', dot: '#16A34A' },
-  cancelled: { bg: '#FEF2F2', color: '#B91C1C', dot: '#DC2626' }
+  created:   { bg: '#EAF3FB', color: '#1F5F99', dot: '#1F5F99' },
+  sent:      { bg: '#EAF3FB', color: '#2563A7', dot: '#2F70B2' },
+  ack:       { bg: '#E8F6F0', color: '#16815F', dot: '#16815F' },
+  warehouse: { bg: '#FFF4D6', color: '#C27803', dot: '#C27803' },
+  accounts:  { bg: '#EEF3F8', color: '#52677D', dot: '#5B6B86' },
+  payment:   { bg: '#EAF3FB', color: '#2563A7', dot: '#2563A7' },
+  done:      { bg: '#E8F6F0', color: '#16815F', dot: '#16815F' },
+  cancelled: { bg: '#FDECEC', color: '#B42318', dot: '#B42318' }
 };
 
 const buildEvents = (po, entry) => {
@@ -134,16 +134,16 @@ export const POTrackingModal = ({ open, onOpenChange, po }) => {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-lg font-bold" style={{ fontFamily: 'Chivo, sans-serif' }}>
-            <ClockClockwise size={20} weight="bold" className="text-blue-600" />
+            <ClockClockwise size={20} weight="bold" style={{ color: 'var(--erp-primary)' }} />
             PO Tracking / History
           </DialogTitle>
         </DialogHeader>
 
         {/* Header summary */}
-        <div className="grid grid-cols-2 gap-3 bg-slate-50 border border-slate-200 rounded-lg p-4 mb-2">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 border rounded-lg p-4 mb-2" style={{ background: '#F6F9FC', borderColor: 'var(--erp-border)' }}>
           <div>
             <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">PO Number</div>
             <div className="text-sm font-bold text-slate-900">{po?.poNumber || '—'}</div>
@@ -163,8 +163,8 @@ export const POTrackingModal = ({ open, onOpenChange, po }) => {
         </div>
 
         {/* Timeline */}
-        <div className="relative pl-8 py-2">
-          <div className="absolute left-3 top-2 bottom-2 w-px" style={{ background: '#E2E8F0' }} />
+        <div className="relative pl-9 py-2">
+          <div className="absolute left-3 top-3 bottom-3 w-px" style={{ background: '#DDE6EF' }} />
           {events.length === 0 && (
             <div className="text-sm text-slate-500 py-4">No tracking events yet.</div>
           )}
@@ -174,26 +174,26 @@ export const POTrackingModal = ({ open, onOpenChange, po }) => {
             return (
               <div key={idx} className="relative mb-5 last:mb-0" data-testid={`tracking-event-${e.key}-${idx}`}>
                 <div
-                  className="absolute -left-8 top-0 w-6 h-6 rounded-full flex items-center justify-center"
-                  style={{ background: c.bg, border: `2px solid ${c.dot}` }}
+                  className="absolute -left-9 top-0 w-7 h-7 rounded-full flex items-center justify-center"
+                  style={{ background: c.bg, border: `2px solid ${c.dot}`, boxShadow: '0 0 0 4px #FFFFFF' }}
                 >
-                  <Icon size={12} weight="bold" style={{ color: c.color }} />
+                  <Icon size={13} weight="bold" style={{ color: c.color }} />
                 </div>
                 <div
-                  className="rounded-lg px-3 py-2.5 border"
-                  style={{ background: '#FFFFFF', borderColor: '#E2E8F0' }}
+                  className="rounded-lg px-4 py-3 border"
+                  style={{ background: '#FFFFFF', borderColor: 'var(--erp-border)', boxShadow: '0 6px 16px rgba(19,35,58,0.045)' }}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900">{e.title}</div>
-                      <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                      <div className="text-sm font-bold" style={{ color: 'var(--erp-text)' }}>{e.title}</div>
+                      <div className="text-xs mt-1 flex items-center gap-1" style={{ color: '#52677D' }}>
                         <User size={11} weight="bold" /> {e.by || '—'}
                       </div>
                       {e.remarks && (
-                        <div className="text-xs text-slate-600 mt-1 break-words">{e.remarks}</div>
+                        <div className="text-xs mt-2 break-words rounded-md px-3 py-2" style={{ color: '#334155', background: '#F6F9FC', border: '1px solid #EDF2F7' }}>{e.remarks}</div>
                       )}
                     </div>
-                    <div className="text-[11px] font-medium text-slate-500 whitespace-nowrap">
+                    <div className="text-[11px] font-semibold whitespace-nowrap" style={{ color: '#7C8FA3' }}>
                       {fmtDateTime(e.date)}
                     </div>
                   </div>

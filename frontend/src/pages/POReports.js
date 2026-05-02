@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useERP, paymentTermsSummary } from '../context/ERPContext';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -10,6 +10,7 @@ import {
   Wallet, Bank, HourglassMedium, ListChecks
 } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { useSearchParams } from 'react-router-dom';
 import { POTrackingModal } from '../components/POTrackingModal';
 
 function computeAccountsStatus(schedule) {
@@ -28,49 +29,52 @@ const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 
 const REPORT_TABS = [
   { key: 'all',       label: 'All POs' },
-  { key: 'pending',   label: 'PO Wise Invoice Pending' },
+  { key: 'pending',   label: 'PO Wise Invoice Pending Reports' },
   { key: 'invoice',   label: 'PO Wise Invoice Report' },
   { key: 'cancelled', label: 'Cancelled Report' }
 ];
 
 const STATUS_COLORS = {
-  Pending:    { bg: '#FFFBEB', color: '#D97706' },
-  Partial:    { bg: '#FEF3C7', color: '#B45309' },
-  Complete:   { bg: '#F0FDF4', color: '#15803D' },
-  Completed:  { bg: '#F0FDF4', color: '#15803D' },
-  Acknowledged: { bg: '#EFF6FF', color: '#1D4ED8' },
-  Draft:      { bg: '#F1F5F9', color: '#475569' },
-  Generated:  { bg: '#EFF6FF', color: '#2563EB' },
-  Sent:       { bg: '#EEF2FF', color: '#4338CA' },
-  'Partially Received': { bg: '#FFFBEB', color: '#D97706' },
-  Cancelled:  { bg: '#FEF2F2', color: '#B91C1C' },
+  Pending:    { bg: '#FFF4D6', color: '#C27803' },
+  Partial:    { bg: '#FFF4D6', color: '#B7791F' },
+  Complete:   { bg: '#E8F6F0', color: '#16815F' },
+  Completed:  { bg: '#E8F6F0', color: '#16815F' },
+  Acknowledged: { bg: '#EAF3FB', color: '#1F5F99' },
+  Draft:      { bg: '#EEF3F8', color: '#52677D' },
+  Generated:  { bg: '#EAF3FB', color: '#1F5F99' },
+  Sent:       { bg: '#EAF3FB', color: '#2563A7' },
+  'Partially Received': { bg: '#FFF4D6', color: '#C27803' },
+  Cancelled:  { bg: '#FDECEC', color: '#B42318' },
 };
 
 const Chip = ({ status }) => {
   const sc = STATUS_COLORS[status] || { bg: '#F1F5F9', color: '#475569' };
   return (
-    <span className="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full" style={{ background: sc.bg, color: sc.color }}>
+    <span className="inline-flex px-2.5 py-1 text-xs font-bold rounded-full border" style={{ background: sc.bg, color: sc.color, borderColor: 'rgba(19,35,58,0.06)' }}>
       {status || '—'}
     </span>
   );
 };
 
 const SummaryCard = ({ icon: Icon, label, value, accent }) => (
-  <div className="bg-white border border-slate-100 rounded-xl p-4 flex items-center gap-3" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+  <div className="bg-white border rounded-xl p-4 flex items-center gap-3" style={{ borderColor: 'var(--erp-border)', boxShadow: '0 8px 22px rgba(19,35,58,0.055)' }}>
     <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ background: accent.bg }}>
       <Icon size={18} weight="bold" style={{ color: accent.color }} />
     </div>
     <div className="min-w-0">
-      <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 truncate">{label}</div>
-      <div className="text-lg font-bold text-slate-900 truncate">{value}</div>
+      <div className="text-[10px] font-bold uppercase tracking-widest truncate" style={{ color: '#7C8FA3' }}>{label}</div>
+      <div className="text-lg font-bold truncate" style={{ color: 'var(--erp-text)' }}>{value}</div>
     </div>
   </div>
 );
 
 export const POReports = () => {
   const { data } = useERP();
+  const [searchParams] = useSearchParams();
+  const tabFromUrl = searchParams.get('tab');
+  const getValidReportTab = (tab) => REPORT_TABS.some(t => t.key === tab) ? tab : 'all';
 
-  const [activeTab, setActiveTab] = useState('all');
+  const [activeTab, setActiveTab] = useState(() => getValidReportTab(tabFromUrl));
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [vendorId, setVendorId] = useState('All');
@@ -80,6 +84,12 @@ export const POReports = () => {
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
   const [trackPO, setTrackPO] = useState(null);
+
+  useEffect(() => {
+    setActiveTab(getValidReportTab(tabFromUrl));
+    setPage(1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabFromUrl]);
 
   const allRows = useMemo(() => {
     return (data.purchaseOrders || []).map(po => {
@@ -233,42 +243,43 @@ export const POReports = () => {
   };
 
   return (
-    <div className="p-8 fade-in">
+    <div className="p-6 lg:p-8 fade-in">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight" style={{ color: '#0F172A', fontFamily: 'Chivo, sans-serif' }}>
+          <h1 className="text-2xl font-bold tracking-tight" style={{ color: 'var(--erp-text)', fontFamily: 'Chivo, sans-serif' }}>
             PO Reports
           </h1>
-          <p className="text-sm mt-1" style={{ color: '#64748B' }}>
+          <p className="text-sm mt-1" style={{ color: 'var(--erp-muted)' }}>
             Filter, review and export purchase orders for management reporting.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button onClick={sendToMail} variant="outline" className="h-9 text-xs border-blue-200 text-blue-700 hover:bg-blue-50" data-testid="send-mail-btn">
+          <Button onClick={sendToMail} variant="outline" className="h-9 text-xs" data-testid="send-mail-btn">
             <EnvelopeSimple size={15} className="mr-1.5" /> Send to Mail
           </Button>
-          <Button onClick={exportCSV} variant="outline" className="h-9 text-xs border-emerald-200 text-emerald-700 hover:bg-emerald-50" data-testid="export-csv-btn">
+          <Button onClick={exportCSV} variant="outline" className="h-9 text-xs" data-testid="export-csv-btn">
             <FileXls size={15} className="mr-1.5" /> Export Excel
           </Button>
-          <Button onClick={exportPDF} className="h-9 text-xs bg-slate-900 hover:bg-slate-800 text-white" data-testid="export-pdf-btn">
+          <Button onClick={exportPDF} className="h-9 text-xs" data-testid="export-pdf-btn">
             <Printer size={15} className="mr-1.5" /> Export PDF
           </Button>
         </div>
       </div>
 
       {/* Sub-tabs */}
-      <div className="bg-white border border-slate-100 rounded-xl mb-5 px-2" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
-        <div className="flex items-center gap-1 overflow-x-auto" data-testid="po-reports-subtabs">
+      <div className="bg-white border rounded-xl mb-5 px-2 py-2" style={{ borderColor: 'var(--erp-border)', boxShadow: '0 8px 22px rgba(19,35,58,0.055)' }}>
+        <div className="flex items-center gap-2 overflow-x-auto" data-testid="po-reports-subtabs">
           {REPORT_TABS.map(t => {
             const isActive = activeTab === t.key;
             return (
               <button
                 key={t.key}
                 onClick={() => { setActiveTab(t.key); setPage(1); }}
-                className="relative inline-flex items-center px-4 py-2.5 text-sm font-semibold whitespace-nowrap"
+                className="relative inline-flex items-center px-3 py-2 text-xs font-bold whitespace-nowrap rounded-md transition-colors"
                 style={{
-                  color: isActive ? '#1D4ED8' : '#64748B',
-                  borderBottom: isActive ? '2px solid #2563EB' : '2px solid transparent'
+                  color: isActive ? '#FFFFFF' : '#52677D',
+                  background: isActive ? 'var(--erp-primary)' : '#EEF3F8',
+                  border: isActive ? '1px solid var(--erp-primary-strong)' : '1px solid #DDE6EF'
                 }}
                 data-testid={`report-tab-${t.key}`}
               >
@@ -288,10 +299,10 @@ export const POReports = () => {
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-slate-100 rounded-xl p-5 mb-5" style={{ boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+      <div className="bg-white border rounded-xl p-5 mb-5" style={{ borderColor: 'var(--erp-border)', boxShadow: '0 8px 22px rgba(19,35,58,0.055)' }}>
         <div className="flex items-center gap-2 mb-4">
-          <FunnelSimple size={16} className="text-slate-400" />
-          <span className="text-xs font-bold uppercase tracking-widest text-slate-400">Filters</span>
+          <FunnelSimple size={16} style={{ color: '#7C8FA3' }} />
+          <span className="text-xs font-bold uppercase tracking-widest" style={{ color: '#7C8FA3' }}>Filters</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <div>
@@ -332,7 +343,7 @@ export const POReports = () => {
           </div>
         </div>
         <div className="flex items-center gap-2 mt-4">
-          <Button onClick={() => setPage(1)} className="h-9 text-xs bg-blue-600 hover:bg-blue-700 text-white" data-testid="apply-filter-btn">
+          <Button onClick={() => setPage(1)} className="h-9 text-xs" data-testid="apply-filter-btn">
             <FunnelSimple size={14} className="mr-1.5" /> Filter
           </Button>
           <Button onClick={reset} variant="outline" className="h-9 text-xs" data-testid="reset-filter-btn">
@@ -343,7 +354,7 @@ export const POReports = () => {
 
       {/* Search + Entries */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <div className="flex items-center gap-2 text-xs text-slate-600">
+        <div className="flex items-center gap-2 text-xs font-medium" style={{ color: '#52677D' }}>
           <span>Show</span>
           <Select value={String(pageSize)} onValueChange={v => { setPageSize(Number(v)); setPage(1); }}>
             <SelectTrigger className="h-8 w-20" data-testid="page-size-select"><SelectValue /></SelectTrigger>
@@ -354,7 +365,7 @@ export const POReports = () => {
           <span>entries</span>
         </div>
         <div className="relative">
-          <MagnifyingGlass size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <MagnifyingGlass size={14} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: '#7C8FA3' }} />
           <Input
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1); }}
@@ -366,14 +377,14 @@ export const POReports = () => {
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-xl border overflow-hidden" style={{ borderColor: '#E2E8F0', boxShadow: '0 1px 4px rgba(0,0,0,0.05)' }}>
+      <div className="bg-white rounded-xl border overflow-hidden" style={{ borderColor: 'var(--erp-border)', boxShadow: '0 8px 22px rgba(19,35,58,0.055)' }}>
         <div className="overflow-x-auto">
           <table className="w-full" data-testid="po-reports-table">
-            <thead style={{ background: '#F8FAFC' }}>
+            <thead style={{ background: '#F4F7FA' }}>
               <tr>
                 {['S.No', 'PO Number', 'Source PR', 'PO Date', 'Vendor', 'Payment Terms', 'Total Amount', 'PO Status', 'Vendor Status', 'Warehouse Status', 'Payment Status', 'Action'].map((h, i) => (
                   <th key={h} className={`text-xs font-semibold uppercase tracking-wider py-3 px-4 ${i === 6 ? 'text-right' : i === 11 ? 'text-center' : 'text-left'}`}
-                      style={{ color: '#94A3B8', letterSpacing: '0.06em', borderBottom: '1px solid #F1F5F9' }}>
+                      style={{ color: '#52677D', letterSpacing: '0.06em', borderBottom: '1px solid var(--erp-border)' }}>
                     {h}
                   </th>
                 ))}
@@ -384,10 +395,10 @@ export const POReports = () => {
                 <tr>
                   <td colSpan="12" className="text-center py-12">
                     <div className="flex flex-col items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: '#F1F5F9' }}>
-                        <FileText size={24} style={{ color: '#CBD5E1' }} />
+                      <div className="w-12 h-12 rounded-2xl flex items-center justify-center" style={{ background: '#EEF3F8' }}>
+                        <FileText size={24} style={{ color: '#B7C6D6' }} />
                       </div>
-                      <p className="text-sm font-medium" style={{ color: '#94A3B8' }}>No POs match the filters</p>
+                      <p className="text-sm font-medium" style={{ color: '#7C8FA3' }}>No POs match the filters</p>
                     </div>
                   </td>
                 </tr>
@@ -395,9 +406,9 @@ export const POReports = () => {
                 pageRows.map((r, idx) => {
                   const sn = (safePage - 1) * pageSize + idx + 1;
                   return (
-                    <tr key={r.po.id} style={{ background: idx % 2 === 0 ? '#FFFFFF' : '#FAFAFA', borderBottom: '1px solid #F8FAFC' }}>
+                    <tr key={r.po.id} className="data-row" style={{ background: idx % 2 === 0 ? '#FFFFFF' : '#FAFBFC', borderBottom: '1px solid #EDF2F7' }}>
                       <td className="py-3 px-4 text-xs text-slate-500">{sn}</td>
-                      <td className="py-3 px-4 text-sm font-semibold" style={{ color: '#0F172A' }}>{r.po.poNumber || <span className="text-slate-400 italic">Draft</span>}</td>
+                      <td className="py-3 px-4 text-sm font-semibold" style={{ color: 'var(--erp-text)' }}>{r.po.poNumber || <span className="text-slate-400 italic">Draft</span>}</td>
                       <td className="py-3 px-4 text-xs" style={{ color: '#64748B' }}>{r.po.source_pr_number || r.po.sourcePRNumber || '—'}</td>
                       <td className="py-3 px-4 text-sm" style={{ color: '#475569' }}>{r.po.poDate || '—'}</td>
                       <td className="py-3 px-4 text-sm" style={{ color: '#374151' }}>{r.vendorName}</td>
@@ -412,7 +423,8 @@ export const POReports = () => {
                       <td className="py-3 px-4 text-center">
                         <button
                           onClick={() => setTrackPO(r.po)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-100"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold border transition-colors"
+                          style={{ color: 'var(--erp-primary)', background: 'var(--erp-info-soft)', borderColor: '#BFD4EA' }}
                           data-testid={`track-po-${r.po.id}`}
                         >
                           <ClockClockwise size={13} weight="bold" /> Track
@@ -428,7 +440,7 @@ export const POReports = () => {
 
         {/* Pagination */}
         {filtered.length > 0 && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-xs text-slate-600">
+          <div className="flex items-center justify-between px-4 py-3 border-t text-xs" style={{ borderColor: '#EDF2F7', color: '#52677D' }}>
             <span>
               Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filtered.length)} of {filtered.length} entries
             </span>

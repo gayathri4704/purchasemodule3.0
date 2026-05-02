@@ -1,259 +1,183 @@
 import React, { useMemo, useState } from 'react';
 import { useERP } from '../context/ERPContext';
 import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Plus, Pencil, Trash, Star } from '@phosphor-icons/react';
+import { Plus, Pencil, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
 
 const EMPTY = {
-  vendorId: '', productId: '',
-  // Auto-filled from product
-  modelNumber: '', make: '', hsnCode: '', gstPercentage: '', unit: 'Piece', warranty: '',
-  // Vendor-specific
-  vendorItemName: '', vendorSku: '',
-  vendorPrice: '', leadTimeDays: '', minimumOrderQty: '',
-  paymentTerms: 'Credit', creditDays: '30',
-  lastPurchaseRate: '',
-  validFrom: '', validTo: '',
-  preferredVendor: false,
+  vendorId: '',
+  brand: '',
   status: 'Active',
-  availabilityStatus: 'In Stock'
+  paymentTerms: 'Credit',
+  creditDays: '30'
 };
 
+const normalize = (value) => String(value || '').trim().toLowerCase();
+
 export const VendorMapping = () => {
-  const { data, addVendorProductMapping, updateVendorProductMapping, deleteVendorProductMapping } = useERP();
+  const {
+    data,
+    addVendorBrandMapping,
+    updateVendorBrandMapping,
+    deleteVendorBrandMapping
+  } = useERP();
+
   const [isOpen, setIsOpen] = useState(false);
   const [editingMapping, setEditingMapping] = useState(null);
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('Active');
   const [vendorFilter, setVendorFilter] = useState('All');
-  const [productFilter, setProductFilter] = useState('All');
+  const [brandFilter, setBrandFilter] = useState('All');
   const [formData, setFormData] = useState(EMPTY);
 
-  const activeProducts = (data.products || []).filter(p => p.isActive !== false);
-  const activeVendors = (data.vendors || []).filter(v => v.isActive !== false);
+  const activeProducts = (data.products || []).filter(product => product.isActive !== false);
+  const activeVendors = (data.vendors || []).filter(vendor => vendor.isActive !== false);
 
-  const handleProductSelect = (productId) => {
-    const product = data.products.find(p => p.id === productId);
-    if (!product) return;
-    setFormData(prev => ({
-      ...prev,
-      productId,
-      modelNumber: product.modelNumber || '',
-      make: product.brand || product.make || '',
-      hsnCode: prev.hsnCode || product.hsnCode || '',
-      gstPercentage: prev.gstPercentage !== '' ? prev.gstPercentage : (product.gstPercentage ?? ''),
-      unit: prev.unit || product.unit || 'Piece',
-      warranty: prev.warranty || product.warranty || ''
-    }));
-  };
+  const brandOptions = useMemo(() => (
+    [...new Set(activeProducts.map(product => product.brand || product.make).filter(Boolean))]
+  ), [activeProducts]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    const payload = {
-      ...formData,
-      vendorPrice: Number(formData.vendorPrice) || 0,
-      leadTimeDays: Number(formData.leadTimeDays) || 0,
-      minimumOrderQty: Number(formData.minimumOrderQty) || 1,
-      gstPercentage: formData.gstPercentage === '' ? null : Number(formData.gstPercentage),
-      lastPurchaseRate: formData.lastPurchaseRate === '' ? null : Number(formData.lastPurchaseRate),
-      preferredVendor: !!formData.preferredVendor
-    };
-    if (editingMapping) {
-      updateVendorProductMapping(editingMapping.id, payload);
-      toast.success('Mapping updated');
-    } else {
-      addVendorProductMapping(payload);
-      toast.success('Mapping added');
-    }
-    setIsOpen(false);
+  const filteredMappings = useMemo(() => {
+    const uniqueRows = [];
+    const seen = new Set();
+
+    (data.vendorBrandMappings || []).forEach(mapping => {
+      const key = `${mapping.vendorId}|${normalize(mapping.brand)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      uniqueRows.push(mapping);
+    });
+
+    return uniqueRows.filter(mapping => {
+      if (statusFilter !== 'All' && (mapping.status || 'Active') !== statusFilter) return false;
+      if (vendorFilter !== 'All' && mapping.vendorId !== vendorFilter) return false;
+      if (brandFilter !== 'All' && normalize(mapping.brand) !== normalize(brandFilter)) return false;
+      return true;
+    });
+  }, [data.vendorBrandMappings, statusFilter, vendorFilter, brandFilter]);
+
+  const isDuplicateMapping = (mapping) => (
+    (data.vendorBrandMappings || []).some(existing =>
+      existing.id !== editingMapping?.id &&
+      existing.vendorId === mapping.vendorId &&
+      normalize(existing.brand) === normalize(mapping.brand)
+    )
+  );
+
+  const resetForm = () => {
     setEditingMapping(null);
     setFormData(EMPTY);
   };
 
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    const payload = {
+      vendorId: formData.vendorId,
+      brand: formData.brand.trim(),
+      status: formData.status,
+      paymentTerms: formData.paymentTerms || 'Credit',
+      creditDays: formData.creditDays || '30'
+    };
+
+    if (isDuplicateMapping(payload)) {
+      toast.error('This vendor is already mapped to that brand');
+      return;
+    }
+
+    if (editingMapping) {
+      updateVendorBrandMapping(editingMapping.id, payload);
+      toast.success('Vendor-brand mapping updated');
+    } else {
+      addVendorBrandMapping(payload);
+      toast.success('Vendor-brand mapping added');
+    }
+
+    setIsOpen(false);
+    resetForm();
+  };
+
   const handleEdit = (mapping) => {
     setEditingMapping(mapping);
-    setFormData({ ...EMPTY, ...mapping });
+    setFormData({
+      ...EMPTY,
+      vendorId: mapping.vendorId || '',
+      brand: mapping.brand || '',
+      status: mapping.status || 'Active',
+      paymentTerms: mapping.paymentTerms || 'Credit',
+      creditDays: mapping.creditDays || '30'
+    });
     setIsOpen(true);
   };
 
   const handleDelete = (id) => {
-    if (window.confirm('Delete this mapping?')) {
-      deleteVendorProductMapping(id);
-      toast.success('Mapping deleted');
+    if (window.confirm('Delete this vendor-brand mapping?')) {
+      deleteVendorBrandMapping(id);
+      toast.success('Vendor-brand mapping deleted');
     }
   };
 
-  const togglePreferred = (mapping) => {
-    updateVendorProductMapping(mapping.id, { preferredVendor: !mapping.preferredVendor });
-  };
-
   const toggleStatus = (mapping) => {
-    updateVendorProductMapping(mapping.id, { status: mapping.status === 'Active' ? 'Inactive' : 'Active' });
+    updateVendorBrandMapping(mapping.id, { status: (mapping.status || 'Active') === 'Active' ? 'Inactive' : 'Active' });
   };
-
-  const filtered = useMemo(() => {
-    return (data.vendorProductMappings || []).filter(m => {
-      if (statusFilter !== 'All' && (m.status || 'Active') !== statusFilter) return false;
-      if (vendorFilter !== 'All' && m.vendorId !== vendorFilter) return false;
-      if (productFilter !== 'All' && m.productId !== productFilter) return false;
-      return true;
-    });
-  }, [data.vendorProductMappings, statusFilter, vendorFilter, productFilter]);
 
   return (
     <div className="p-8">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-8 gap-4">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900" style={{ fontFamily: 'Chivo, sans-serif' }}>
-            Vendor Product Mapping
+            Vendor Brand Mapping
           </h1>
-          <p className="text-sm text-slate-500 mt-1">Manage vendor-specific product details, preferred vendors and active status.</p>
+          <p className="text-sm text-slate-500 mt-1">Map which brands each vendor supports. Product, rate and delivery details are added in Vendor Product.</p>
         </div>
-        <Dialog open={isOpen} onOpenChange={(open) => { setIsOpen(open); if (!open) { setEditingMapping(null); setFormData(EMPTY); } }}>
+
+        <Dialog open={isOpen} onOpenChange={(open) => { setIsOpen(open); if (!open) resetForm(); }}>
           <DialogTrigger asChild>
-            <Button className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl" data-testid="add-mapping-button">
+            <Button className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl shrink-0" data-testid="add-mapping-button">
               <Plus size={20} className="mr-2" weight="regular" />
               Add Mapping
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-xl">
             <DialogHeader>
-              <DialogTitle>{editingMapping ? 'Edit Vendor-Product Mapping' : 'Add Vendor-Product Mapping'}</DialogTitle>
+              <DialogTitle>{editingMapping ? 'Edit Vendor Brand Mapping' : 'Add Vendor Brand Mapping'}</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-5" data-testid="mapping-form">
 
-              {/* Vendor + Product */}
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleSubmit} className="space-y-5" data-testid="mapping-form">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label>Vendor *</Label>
-                  <Select value={formData.vendorId} onValueChange={(v) => setFormData(p => ({ ...p, vendorId: v }))}>
+                  <Select value={formData.vendorId} onValueChange={(value) => setFormData(prev => ({ ...prev, vendorId: value }))} required>
                     <SelectTrigger data-testid="vendor-select"><SelectValue placeholder="Select vendor" /></SelectTrigger>
                     <SelectContent>
-                      {activeVendors.map(v => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
+                      {activeVendors.map(vendor => (
+                        <SelectItem key={vendor.id} value={vendor.id}>{vendor.name}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
+
                 <div>
-                  <Label>Product *</Label>
-                  <Select value={formData.productId} onValueChange={handleProductSelect}>
-                    <SelectTrigger data-testid="product-select"><SelectValue placeholder="Select product" /></SelectTrigger>
+                  <Label>Brand *</Label>
+                  <Select value={formData.brand} onValueChange={(value) => setFormData(prev => ({ ...prev, brand: value }))} required>
+                    <SelectTrigger data-testid="brand-select"><SelectValue placeholder="Select brand" /></SelectTrigger>
                     <SelectContent>
-                      {activeProducts.map(pr => (
-                        <SelectItem key={pr.id} value={pr.id}>
-                          {pr.name} — {pr.brand || pr.make} : {pr.modelNumber}
-                        </SelectItem>
+                      {brandOptions.map(brand => (
+                        <SelectItem key={brand} value={brand}>{brand}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
 
-              {/* Auto-filled from Product */}
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
-                <div className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-2">Auto-filled from Product (override allowed)</div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <Label>Make / Brand</Label>
-                    <Input value={formData.make} onChange={e => setFormData(p => ({ ...p, make: e.target.value }))} className="bg-white" data-testid="map-make" />
-                  </div>
-                  <div>
-                    <Label>Model Number</Label>
-                    <Input value={formData.modelNumber} onChange={e => setFormData(p => ({ ...p, modelNumber: e.target.value }))} className="bg-white" data-testid="map-model" />
-                  </div>
-                  <div>
-                    <Label>HSN Code</Label>
-                    <Input value={formData.hsnCode} onChange={e => setFormData(p => ({ ...p, hsnCode: e.target.value }))} className="bg-white" />
-                  </div>
-                  <div>
-                    <Label>GST %</Label>
-                    <Input type="number" value={formData.gstPercentage} onChange={e => setFormData(p => ({ ...p, gstPercentage: e.target.value }))} className="bg-white" />
-                  </div>
-                  <div>
-                    <Label>Unit</Label>
-                    <Input value={formData.unit} onChange={e => setFormData(p => ({ ...p, unit: e.target.value }))} className="bg-white" />
-                  </div>
-                  <div>
-                    <Label>Warranty</Label>
-                    <Input value={formData.warranty} onChange={e => setFormData(p => ({ ...p, warranty: e.target.value }))} placeholder="e.g. 1 year" className="bg-white" />
-                  </div>
-                </div>
-              </div>
+              <label className="flex items-center gap-2 cursor-pointer border-t border-slate-100 pt-4">
+                <input type="checkbox" checked={formData.status === 'Active'} onChange={event => setFormData(prev => ({ ...prev, status: event.target.checked ? 'Active' : 'Inactive' }))} className="w-4 h-4 accent-emerald-500" data-testid="active-checkbox" />
+                <span className="text-sm font-semibold text-slate-700">Active</span>
+              </label>
 
-              {/* Vendor-specific */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Vendor Item Name</Label>
-                  <Input value={formData.vendorItemName} onChange={e => setFormData(p => ({ ...p, vendorItemName: e.target.value }))} placeholder="As per vendor catalog" data-testid="map-vendor-item-name" />
-                </div>
-                <div>
-                  <Label>Vendor SKU</Label>
-                  <Input value={formData.vendorSku} onChange={e => setFormData(p => ({ ...p, vendorSku: e.target.value }))} data-testid="map-vendor-sku" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <Label>Vendor Price *</Label>
-                  <Input type="number" required value={formData.vendorPrice} onChange={e => setFormData(p => ({ ...p, vendorPrice: e.target.value }))} data-testid="vendor-price-input" />
-                </div>
-                <div>
-                  <Label>Lead Time (days) *</Label>
-                  <Input type="number" required value={formData.leadTimeDays} onChange={e => setFormData(p => ({ ...p, leadTimeDays: e.target.value }))} />
-                </div>
-                <div>
-                  <Label>MOQ *</Label>
-                  <Input type="number" required value={formData.minimumOrderQty} onChange={e => setFormData(p => ({ ...p, minimumOrderQty: e.target.value }))} />
-                </div>
-                <div>
-                  <Label>Last Purchase Rate</Label>
-                  <Input type="number" value={formData.lastPurchaseRate} onChange={e => setFormData(p => ({ ...p, lastPurchaseRate: e.target.value }))} placeholder="₹" />
-                </div>
-                <div>
-                  <Label>Payment Terms</Label>
-                  <Select value={formData.paymentTerms} onValueChange={v => setFormData(p => ({ ...p, paymentTerms: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {['Advance', 'Credit', 'Hybrid'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label>Credit Days</Label>
-                  <Input type="number" value={formData.creditDays} onChange={e => setFormData(p => ({ ...p, creditDays: e.target.value }))} />
-                </div>
-                <div>
-                  <Label>Valid From</Label>
-                  <Input type="date" value={formData.validFrom} onChange={e => setFormData(p => ({ ...p, validFrom: e.target.value }))} />
-                </div>
-                <div>
-                  <Label>Valid To</Label>
-                  <Input type="date" value={formData.validTo} onChange={e => setFormData(p => ({ ...p, validTo: e.target.value }))} />
-                </div>
-                <div>
-                  <Label>Availability</Label>
-                  <Select value={formData.availabilityStatus} onValueChange={v => setFormData(p => ({ ...p, availabilityStatus: v }))}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      {['In Stock', 'Limited', 'On Demand', 'Out of Stock'].map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-6 pt-2 border-t border-slate-100">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={formData.preferredVendor} onChange={e => setFormData(p => ({ ...p, preferredVendor: e.target.checked }))} className="w-4 h-4 accent-amber-500" data-testid="map-preferred-checkbox" />
-                  <span className="text-sm font-semibold text-slate-700 flex items-center gap-1">
-                    <Star size={14} weight="fill" className="text-amber-500" /> Preferred Vendor for this Product
-                  </span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input type="checkbox" checked={formData.status === 'Active'} onChange={e => setFormData(p => ({ ...p, status: e.target.checked ? 'Active' : 'Inactive' }))} className="w-4 h-4 accent-emerald-500" data-testid="map-active-checkbox" />
-                  <span className="text-sm font-semibold text-slate-700">Active</span>
-                </label>
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+                Only brand-level mapping is handled here. Products, rate, GST and delivery days are added in Vendor Product.
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
@@ -267,26 +191,33 @@ export const VendorMapping = () => {
         </Dialog>
       </div>
 
-      {/* Filters */}
-      <div className="grid grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger data-testid="filter-status"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
-            {['All', 'Active', 'Inactive'].map(s => <SelectItem key={s} value={s}>{s === 'All' ? 'All Statuses' : s}</SelectItem>)}
+            <SelectItem value="All">All Statuses</SelectItem>
+            <SelectItem value="Active">Active</SelectItem>
+            <SelectItem value="Inactive">Inactive</SelectItem>
           </SelectContent>
         </Select>
+
         <Select value={vendorFilter} onValueChange={setVendorFilter}>
-          <SelectTrigger><SelectValue placeholder="Vendor" /></SelectTrigger>
+          <SelectTrigger data-testid="filter-vendor"><SelectValue placeholder="Vendor" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="All">All Vendors</SelectItem>
-            {data.vendors.map(v => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}
+            {(data.vendors || []).map(vendor => (
+              <SelectItem key={vendor.id} value={vendor.id}>{vendor.name}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
-        <Select value={productFilter} onValueChange={setProductFilter}>
-          <SelectTrigger><SelectValue placeholder="Product" /></SelectTrigger>
+
+        <Select value={brandFilter} onValueChange={setBrandFilter}>
+          <SelectTrigger data-testid="filter-brand"><SelectValue placeholder="Brand" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="All">All Products</SelectItem>
-            {data.products.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
+            <SelectItem value="All">All Brands</SelectItem>
+            {brandOptions.map(brand => (
+              <SelectItem key={brand} value={brand}>{brand}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
@@ -295,50 +226,37 @@ export const VendorMapping = () => {
         <table className="w-full" data-testid="mapping-table">
           <thead className="bg-slate-50">
             <tr>
+              <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">S.No</th>
               <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Vendor</th>
-              <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Product</th>
-              <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Make / Model</th>
-              <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">SKU</th>
-              <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">HSN / GST</th>
-              <th className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Price</th>
-              <th className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Lead</th>
-              <th className="text-center text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Pref</th>
+              <th className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Brand</th>
               <th className="text-center text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Status</th>
-              <th className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Actions</th>
+              <th className="text-right text-xs font-semibold uppercase tracking-wider text-slate-500 py-3 px-4">Action</th>
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 ? (
-              <tr><td colSpan="10" className="text-center text-sm text-slate-500 py-12">No mappings match the current filters.</td></tr>
-            ) : filtered.map((m, idx) => {
-              const vendor = data.vendors.find(v => v.id === m.vendorId);
-              const product = data.products.find(p => p.id === m.productId);
-              const status = m.status || 'Active';
+            {filteredMappings.length === 0 ? (
+              <tr>
+                <td colSpan="5" className="text-center text-sm text-slate-500 py-12">No vendor-brand mappings match the current filters.</td>
+              </tr>
+            ) : filteredMappings.map((mapping, index) => {
+              const vendor = data.vendors.find(item => item.id === mapping.vendorId);
+              const status = mapping.status || 'Active';
               return (
-                <tr key={m.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'} data-testid={`mapping-row-${m.id}`}>
+                <tr key={mapping.id} className={index % 2 === 0 ? 'bg-white' : 'bg-slate-50'} data-testid={`mapping-row-${mapping.id}`}>
+                  <td className="py-3 px-4 text-sm text-slate-600">{index + 1}</td>
                   <td className="py-3 px-4 text-sm text-slate-900 font-medium">{vendor?.name || 'N/A'}</td>
-                  <td className="py-3 px-4 text-sm text-slate-700">{product?.name || 'N/A'}</td>
-                  <td className="py-3 px-4 text-sm text-slate-600">{(m.make || product?.brand || '—')} : {m.modelNumber || product?.modelNumber || '—'}</td>
-                  <td className="py-3 px-4 text-sm text-slate-600">{m.vendorSku || '—'}</td>
-                  <td className="py-3 px-4 text-sm text-slate-600">{m.hsnCode || product?.hsnCode || '—'} / {(m.gstPercentage ?? product?.gstPercentage ?? 0)}%</td>
-                  <td className="py-3 px-4 text-sm text-slate-900 font-semibold text-right">₹{Number(m.vendorPrice || 0).toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-4 text-sm text-slate-600 text-right">{m.leadTimeDays || 0}d</td>
+                  <td className="py-3 px-4 text-sm text-slate-700">{mapping.brand || 'N/A'}</td>
                   <td className="py-3 px-4 text-center">
-                    <button onClick={() => togglePreferred(m)} className="p-1 rounded hover:bg-amber-50" data-testid={`pref-toggle-${m.id}`}>
-                      <Star size={18} weight={m.preferredVendor ? 'fill' : 'regular'} className={m.preferredVendor ? 'text-amber-500' : 'text-slate-300'} />
-                    </button>
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <button onClick={() => toggleStatus(m)} className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`} data-testid={`status-toggle-${m.id}`}>
+                    <button onClick={() => toggleStatus(mapping)} className={`text-xs font-bold uppercase tracking-wider px-2.5 py-1 rounded-full ${status === 'Active' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-500'}`} data-testid={`status-toggle-${mapping.id}`}>
                       {status}
                     </button>
                   </td>
                   <td className="py-3 px-4 text-right">
                     <div className="flex justify-end gap-2">
-                      <button onClick={() => handleEdit(m)} className="p-2 hover:bg-slate-100 rounded-lg" data-testid={`edit-mapping-${m.id}`}>
+                      <button onClick={() => handleEdit(mapping)} className="p-2 hover:bg-slate-100 rounded-lg" data-testid={`edit-mapping-${mapping.id}`}>
                         <Pencil size={16} className="text-slate-600" />
                       </button>
-                      <button onClick={() => handleDelete(m.id)} className="p-2 hover:bg-red-50 rounded-lg" data-testid={`delete-mapping-${m.id}`}>
+                      <button onClick={() => handleDelete(mapping.id)} className="p-2 hover:bg-red-50 rounded-lg" data-testid={`delete-mapping-${mapping.id}`}>
                         <Trash size={16} className="text-red-600" />
                       </button>
                     </div>

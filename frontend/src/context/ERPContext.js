@@ -11,6 +11,123 @@ export const useERP = () => {
 };
 
 const STORAGE_KEY = 'erp_data';
+const API_BASE_URL = (process.env.REACT_APP_API_URL || process.env.REACT_APP_BACKEND_URL || '').replace(/\/$/, '');
+
+const isEmptyObject = (value) =>
+  value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0;
+
+const mergeDefaultRecords = (records = [], defaults = []) => {
+  const safeRecords = Array.isArray(records) ? records : [];
+  const merged = [...safeRecords];
+
+  defaults.forEach(defaultRecord => {
+    const exists = merged.some(record => record.id === defaultRecord.id || record.username === defaultRecord.username);
+    if (!exists) merged.push(defaultRecord);
+  });
+
+  return merged;
+};
+
+const getRecordBrand = (record) => String(record?.brand || record?.make || '').trim();
+
+const normalizeVendorBrandMappings = (source = {}) => {
+  const products = Array.isArray(source.products) ? source.products : [];
+  const productMappings = Array.isArray(source.vendorProductMappings) ? source.vendorProductMappings : [];
+  const existingBrandMappings = Array.isArray(source.vendorBrandMappings) ? source.vendorBrandMappings : [];
+  const seen = new Set();
+
+  const buildMapping = (mapping, fallbackBrand = '') => {
+    const product = products.find(p => p.id === mapping.productId);
+    const brand = mapping.brand || getRecordBrand(product) || fallbackBrand;
+    const normalized = {
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '30',
+      ...mapping,
+      brand
+    };
+    delete normalized.productId;
+    delete normalized.quantity;
+    delete normalized.rate;
+    delete normalized.vendorPrice;
+    delete normalized.discount;
+    delete normalized.amount;
+    delete normalized.gstPercentage;
+    delete normalized.minimumOrderQty;
+    delete normalized.modelNumber;
+    delete normalized.make;
+    delete normalized.hsnCode;
+    delete normalized.unit;
+    delete normalized.preferredVendor;
+
+    seen.add(`${normalized.vendorId}|${String(normalized.brand).toLowerCase()}`);
+    return normalized;
+  };
+
+  const normalizedBrandMappings = [];
+  existingBrandMappings.forEach(mapping => {
+    const brand = mapping.brand || getRecordBrand(products.find(p => p.id === mapping.productId));
+    const key = `${mapping.vendorId}|${String(brand).toLowerCase()}`;
+    if (!mapping.vendorId || !brand || seen.has(key)) return;
+    normalizedBrandMappings.push(buildMapping(mapping, brand));
+  });
+
+  productMappings.forEach((productMapping) => {
+    const product = products.find(p => p.id === productMapping.productId);
+    const brand = getRecordBrand(product) || productMapping.make;
+    const key = `${productMapping.vendorId}|${String(brand).toLowerCase()}`;
+    if (!product || seen.has(key)) return;
+
+    normalizedBrandMappings.push(buildMapping({
+      id: `VBM_FROM_${productMapping.id}`,
+      vendorId: productMapping.vendorId,
+      brand,
+      productId: productMapping.productId,
+      status: productMapping.status || 'Active',
+      paymentTerms: productMapping.paymentTerms || 'Credit',
+      creditDays: productMapping.creditDays || '30'
+    }, brand));
+  });
+
+  return normalizedBrandMappings;
+};
+
+const sanitizeVendorBrandMapping = (mapping = {}) => {
+  const {
+    productId,
+    quantity,
+    rate,
+    vendorPrice,
+    discount,
+    amount,
+    gstPercentage,
+    minimumOrderQty,
+    modelNumber,
+    make,
+    hsnCode,
+    unit,
+    preferredVendor,
+    ...brandMapping
+  } = mapping;
+  return brandMapping;
+};
+
+const hydrateERPData = (source = {}) => {
+  const hydrated = { ...initialData, ...source };
+
+  hydrated.users = mergeDefaultRecords(hydrated.users, initialData.users);
+  hydrated.roles = mergeDefaultRecords(hydrated.roles, initialData.roles);
+  hydrated.vendorBrandMappings = mergeDefaultRecords(hydrated.vendorBrandMappings, initialData.vendorBrandMappings);
+  hydrated.vendorBrandMappings = normalizeVendorBrandMappings(hydrated);
+  hydrated.permissions = { ...initialData.permissions, ...(hydrated.permissions || {}) };
+  hydrated.fieldConfigs = { ...initialData.fieldConfigs, ...(hydrated.fieldConfigs || {}) };
+
+  if (hydrated.currentUser && !hydrated.users.some(user => user.id === hydrated.currentUser.id)) {
+    hydrated.currentUser = null;
+  }
+
+  return hydrated;
+};
 
 // ─── Payment Terms summary helper ──────────────────────────────────────────
 // Renders a one-line summary of any paymentTerms object — MD/Approver friendly.
@@ -321,12 +438,263 @@ const initialData = {
       minimumOrderQty: 5
     }
   ],
+  vendorBrandMappings: [
+    {
+      id: 'VBM001',
+      vendorId: 'VEND001',
+      brand: 'Dell',
+      productId: 'PROD001',
+      quantity: 5,
+      rate: 65000,
+      vendorPrice: 65000,
+      discount: 0,
+      amount: 325000,
+      gstPercentage: 18,
+      minimumOrderQty: 5,
+      modelNumber: 'LATITUDE-5420',
+      make: 'Dell',
+      hsnCode: '84713000',
+      unit: 'Piece',
+      preferredVendor: false,
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '30'
+    },
+    {
+      id: 'VBM002',
+      vendorId: 'VEND001',
+      brand: 'HP',
+      productId: 'PROD002',
+      quantity: 10,
+      rate: 18000,
+      vendorPrice: 18000,
+      discount: 0,
+      amount: 180000,
+      gstPercentage: 18,
+      minimumOrderQty: 10,
+      modelNumber: 'E24-G4',
+      make: 'HP',
+      hsnCode: '85285200',
+      unit: 'Piece',
+      preferredVendor: false,
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '30'
+    },
+    {
+      id: 'VBM003',
+      vendorId: 'VEND002',
+      brand: 'HP',
+      productId: 'PROD002',
+      quantity: 15,
+      rate: 17500,
+      vendorPrice: 17500,
+      discount: 0,
+      amount: 262500,
+      gstPercentage: 18,
+      minimumOrderQty: 15,
+      modelNumber: 'E24-G4',
+      make: 'HP',
+      hsnCode: '85285200',
+      unit: 'Piece',
+      preferredVendor: false,
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '45'
+    },
+    {
+      id: 'VBM004',
+      vendorId: 'VEND002',
+      brand: 'Logitech',
+      productId: 'PROD003',
+      quantity: 20,
+      rate: 8500,
+      vendorPrice: 8500,
+      discount: 0,
+      amount: 170000,
+      gstPercentage: 18,
+      minimumOrderQty: 20,
+      modelNumber: 'MX-MASTER-3S',
+      make: 'Logitech',
+      hsnCode: '84716060',
+      unit: 'Piece',
+      preferredVendor: false,
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '45'
+    },
+    {
+      id: 'VBM005',
+      vendorId: 'VEND003',
+      brand: 'Featherlite',
+      productId: 'PROD004',
+      quantity: 5,
+      rate: 12000,
+      vendorPrice: 12000,
+      discount: 0,
+      amount: 60000,
+      gstPercentage: 12,
+      minimumOrderQty: 5,
+      modelNumber: 'ERGOPRO-X1',
+      make: 'Featherlite',
+      hsnCode: '94013000',
+      unit: 'Piece',
+      preferredVendor: false,
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '60'
+    }
+  ],
   purchaseOrders: [],
   purchaseRequests: [],
   grns: [],
   invoices: [],
   payments: [],
-  trackerEntries: {}
+  trackerEntries: {},
+  // New sections for permissions and field configuration
+  users: [
+    { id: 'user_admin', username: 'admin', password: 'admin123', role: 'admin', name: 'Administrator' },
+    { id: 'user_purchase', username: 'purchase', password: 'purchase123', role: 'purchase_manager', name: 'Purchase Manager' },
+    { id: 'user_warehouse', username: 'warehouse', password: 'warehouse123', role: 'warehouse_manager', name: 'Warehouse Manager' },
+    { id: 'user_accounts', username: 'accounts', password: 'accounts123', role: 'accounts_manager', name: 'Accounts Manager' }
+  ],
+  roles: [
+    { id: 'admin', name: 'Admin', description: 'Full system access' },
+    { id: 'purchase_manager', name: 'Purchase Manager', description: 'Purchase Request and Order management' },
+    { id: 'warehouse_manager', name: 'Warehouse Manager', description: 'Goods Receipt Note management' },
+    { id: 'accounts_manager', name: 'Accounts Manager', description: 'Invoice and payment management' }
+  ],
+  permissions: {
+    admin: ['*'], // All permissions
+    purchase_manager: ['view_dashboard', 'view_pr', 'create_pr', 'edit_pr', 'approve_pr', 'view_purchase_orders', 'create_po', 'edit_po', 'send_po', 'view_reports', 'view_products', 'view_vendors'],
+    warehouse_manager: ['view_po', 'create_grn', 'edit_grn', 'view_products', 'view_vendors'],
+    accounts_manager: ['view_po', 'create_invoice', 'edit_invoice', 'create_payment', 'edit_payment', 'view_reports', 'view_products', 'view_vendors']
+  },
+  fieldConfigs: {
+    products: {
+      admin: {
+        name: { visible: true, editable: true, required: true },
+        code: { visible: true, editable: true, required: true },
+        modelNumber: { visible: true, editable: true, required: false },
+        brand: { visible: true, editable: true, required: false },
+        category: { visible: true, editable: true, required: false },
+        subCategory: { visible: true, editable: true, required: false },
+        itemType: { visible: true, editable: true, required: false },
+        unit: { visible: true, editable: true, required: true },
+        hsnCode: { visible: true, editable: true, required: true },
+        gstPercentage: { visible: true, editable: true, required: true },
+        description: { visible: true, editable: true, required: false }
+      },
+      purchase_manager: {
+        name: { visible: true, editable: false, required: true },
+        code: { visible: true, editable: false, required: true },
+        modelNumber: { visible: true, editable: false, required: false },
+        brand: { visible: true, editable: false, required: false },
+        category: { visible: true, editable: false, required: false },
+        subCategory: { visible: true, editable: false, required: false },
+        itemType: { visible: true, editable: false, required: false },
+        unit: { visible: true, editable: false, required: true },
+        hsnCode: { visible: true, editable: false, required: true },
+        gstPercentage: { visible: true, editable: false, required: true },
+        description: { visible: true, editable: false, required: false }
+      },
+      warehouse_manager: {
+        name: { visible: true, editable: false, required: true },
+        code: { visible: true, editable: false, required: true },
+        modelNumber: { visible: true, editable: false, required: false },
+        brand: { visible: true, editable: false, required: false },
+        category: { visible: true, editable: false, required: false },
+        subCategory: { visible: true, editable: false, required: false },
+        itemType: { visible: true, editable: false, required: false },
+        unit: { visible: true, editable: false, required: true },
+        hsnCode: { visible: true, editable: false, required: true },
+        gstPercentage: { visible: true, editable: false, required: true },
+        description: { visible: true, editable: false, required: false }
+      },
+      accounts_manager: {
+        name: { visible: true, editable: false, required: true },
+        code: { visible: true, editable: false, required: true },
+        modelNumber: { visible: true, editable: false, required: false },
+        brand: { visible: true, editable: false, required: false },
+        category: { visible: true, editable: false, required: false },
+        subCategory: { visible: true, editable: false, required: false },
+        itemType: { visible: true, editable: false, required: false },
+        unit: { visible: true, editable: false, required: true },
+        hsnCode: { visible: true, editable: false, required: true },
+        gstPercentage: { visible: true, editable: false, required: true },
+        description: { visible: true, editable: false, required: false }
+      }
+    },
+    vendors: {
+      admin: {
+        name: { visible: true, editable: true, required: true },
+        contactPerson: { visible: true, editable: true, required: true },
+        mobile: { visible: true, editable: true, required: true },
+        email: { visible: true, editable: true, required: true },
+        gstNumber: { visible: true, editable: true, required: true },
+        paymentTerms: { visible: true, editable: true, required: false },
+        creditLimit: { visible: true, editable: true, required: false }
+      },
+      purchase_manager: {
+        name: { visible: true, editable: false, required: true },
+        contactPerson: { visible: true, editable: false, required: true },
+        mobile: { visible: true, editable: false, required: true },
+        email: { visible: true, editable: false, required: true },
+        gstNumber: { visible: true, editable: false, required: true },
+        paymentTerms: { visible: true, editable: true, required: false },
+        creditLimit: { visible: true, editable: false, required: false }
+      },
+      warehouse_manager: {
+        name: { visible: true, editable: false, required: true },
+        contactPerson: { visible: true, editable: false, required: true },
+        mobile: { visible: true, editable: false, required: true },
+        email: { visible: true, editable: false, required: true },
+        gstNumber: { visible: true, editable: false, required: true },
+        paymentTerms: { visible: true, editable: false, required: false },
+        creditLimit: { visible: true, editable: false, required: false }
+      },
+      accounts_manager: {
+        name: { visible: true, editable: false, required: true },
+        contactPerson: { visible: true, editable: false, required: true },
+        mobile: { visible: true, editable: false, required: true },
+        email: { visible: true, editable: false, required: true },
+        gstNumber: { visible: true, editable: false, required: true },
+        paymentTerms: { visible: true, editable: true, required: false },
+        creditLimit: { visible: true, editable: true, required: false }
+      }
+    },
+    purchaseOrders: {
+      admin: {
+        vendorId: { visible: true, editable: true, required: true },
+        poNumber: { visible: true, editable: false, required: false },
+        poDate: { visible: true, editable: true, required: true },
+        status: { visible: true, editable: true, required: true },
+        paymentTerms: { visible: true, editable: true, required: false }
+      },
+      purchase_manager: {
+        vendorId: { visible: true, editable: true, required: true },
+        poNumber: { visible: true, editable: false, required: false },
+        poDate: { visible: true, editable: true, required: true },
+        status: { visible: true, editable: true, required: true },
+        paymentTerms: { visible: true, editable: true, required: false }
+      },
+      warehouse_manager: {
+        vendorId: { visible: true, editable: false, required: true },
+        poNumber: { visible: true, editable: false, required: false },
+        poDate: { visible: true, editable: false, required: true },
+        status: { visible: true, editable: false, required: true },
+        paymentTerms: { visible: true, editable: false, required: false }
+      },
+      accounts_manager: {
+        vendorId: { visible: true, editable: false, required: true },
+        poNumber: { visible: true, editable: false, required: false },
+        poDate: { visible: true, editable: false, required: true },
+        status: { visible: true, editable: false, required: true },
+        paymentTerms: { visible: true, editable: false, required: false }
+      }
+    }
+  },
+  currentUser: null
 };
 
 export const ERPProvider = ({ children }) => {
@@ -334,7 +702,7 @@ export const ERPProvider = ({ children }) => {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       try {
-        return JSON.parse(saved);
+        return hydrateERPData(JSON.parse(saved));
       } catch (e) {
         return initialData;
       }
@@ -343,22 +711,77 @@ export const ERPProvider = ({ children }) => {
   });
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  }, [data]);
+    let ignore = false;
+
+    const loadERPData = async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/erp`);
+        if (!response.ok) throw new Error(`API returned ${response.status}`);
+
+        const payload = await response.json();
+        const serverData = payload.data || {};
+        if (ignore) return;
+
+        if (isEmptyObject(serverData)) {
+          await fetch(`${API_BASE_URL}/api/erp`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: initialData })
+          });
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(initialData));
+          setData(initialData);
+          return;
+        }
+
+        const mergedData = hydrateERPData(serverData);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(mergedData));
+        setData(mergedData);
+      } catch (error) {
+        console.warn('PostgreSQL API unavailable, using local cached ERP data:', error);
+      }
+    };
+
+    loadERPData();
+    return () => {
+      ignore = true;
+    };
+  }, []);
+
+  const persistData = async (nextData) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/erp`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: nextData })
+      });
+      if (!response.ok) throw new Error(`API returned ${response.status}`);
+    } catch (error) {
+      console.warn('PostgreSQL API save failed, local cache retained:', error);
+    }
+  };
+
+  const updateData = (updater) => {
+    setData(prev => {
+      const nextData = typeof updater === 'function' ? updater(prev) : updater;
+      persistData(nextData);
+      return nextData;
+    });
+  };
 
   const addCompanyLocation = (location) => {
     const newLocation = {
       ...location,
       id: `LOC${String(data.companyLocations.length + 1).padStart(3, '0')}`
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       companyLocations: [...prev.companyLocations, newLocation]
     }));
   };
 
   const updateCompanyLocation = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       companyLocations: prev.companyLocations.map(loc =>
         loc.id === id ? { ...loc, ...updates } : loc
@@ -367,7 +790,7 @@ export const ERPProvider = ({ children }) => {
   };
 
   const deleteCompanyLocation = (id) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       companyLocations: prev.companyLocations.filter(loc => loc.id !== id)
     }));
@@ -378,14 +801,14 @@ export const ERPProvider = ({ children }) => {
       ...product,
       id: `PROD${String(data.products.length + 1).padStart(3, '0')}`
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       products: [...prev.products, newProduct]
     }));
   };
 
   const updateProduct = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       products: prev.products.map(prod =>
         prod.id === id ? { ...prod, ...updates } : prod
@@ -394,7 +817,7 @@ export const ERPProvider = ({ children }) => {
   };
 
   const deleteProduct = (id) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       products: prev.products.filter(prod => prod.id !== id)
     }));
@@ -405,14 +828,14 @@ export const ERPProvider = ({ children }) => {
       ...vendor,
       id: `VEND${String(data.vendors.length + 1).padStart(3, '0')}`
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       vendors: [...prev.vendors, newVendor]
     }));
   };
 
   const updateVendor = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       vendors: prev.vendors.map(vend =>
         vend.id === id ? { ...vend, ...updates } : vend
@@ -421,9 +844,39 @@ export const ERPProvider = ({ children }) => {
   };
 
   const deleteVendor = (id) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       vendors: prev.vendors.filter(vend => vend.id !== id)
+    }));
+  };
+
+  const addVendorBrandMapping = (mapping) => {
+    const newMapping = {
+      status: 'Active',
+      paymentTerms: 'Credit',
+      creditDays: '30',
+      ...sanitizeVendorBrandMapping(mapping),
+      id: `VBM${String((data.vendorBrandMappings || []).length + 1).padStart(3, '0')}`
+    };
+    updateData(prev => ({
+      ...prev,
+      vendorBrandMappings: [...(prev.vendorBrandMappings || []), newMapping]
+    }));
+  };
+
+  const updateVendorBrandMapping = (id, updates) => {
+    updateData(prev => ({
+      ...prev,
+      vendorBrandMappings: (prev.vendorBrandMappings || []).map(map =>
+        map.id === id ? sanitizeVendorBrandMapping({ ...map, ...updates }) : map
+      )
+    }));
+  };
+
+  const deleteVendorBrandMapping = (id) => {
+    updateData(prev => ({
+      ...prev,
+      vendorBrandMappings: (prev.vendorBrandMappings || []).filter(map => map.id !== id)
     }));
   };
 
@@ -432,27 +885,27 @@ export const ERPProvider = ({ children }) => {
       status: 'Active',
       preferredVendor: false,
       ...mapping,
-      id: `VPM${String(data.vendorProductMappings.length + 1).padStart(3, '0')}`
+      id: `VPM${String((data.vendorProductMappings || []).length + 1).padStart(3, '0')}`
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
-      vendorProductMappings: [...prev.vendorProductMappings, newMapping]
+      vendorProductMappings: [...(prev.vendorProductMappings || []), newMapping]
     }));
   };
 
   const updateVendorProductMapping = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
-      vendorProductMappings: prev.vendorProductMappings.map(map =>
+      vendorProductMappings: (prev.vendorProductMappings || []).map(map =>
         map.id === id ? { ...map, ...updates } : map
       )
     }));
   };
 
   const deleteVendorProductMapping = (id) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
-      vendorProductMappings: prev.vendorProductMappings.filter(map => map.id !== id)
+      vendorProductMappings: (prev.vendorProductMappings || []).filter(map => map.id !== id)
     }));
   };
 
@@ -488,7 +941,7 @@ export const ERPProvider = ({ children }) => {
       newPO.poNumber = `PO / ${month}${year} / ${String(sequentialNumber).padStart(4, '0')}`;
     }
 
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseOrders: [...prev.purchaseOrders, newPO]
     }));
@@ -517,7 +970,7 @@ export const ERPProvider = ({ children }) => {
     const year = String(currentDate.getFullYear()).slice(-2);
     const poNumber = `PO / ${month}${year} / ${String(sequentialNumber).padStart(4, '0')}`;
 
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseOrders: prev.purchaseOrders.map(p =>
         p.id === poId ? { ...p, poNumber, status: 'Generated' } : p
@@ -527,7 +980,7 @@ export const ERPProvider = ({ children }) => {
   };
 
   const updatePurchaseOrder = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseOrders: prev.purchaseOrders.map(po =>
         po.id === id ? { ...po, ...updates } : po
@@ -544,7 +997,7 @@ export const ERPProvider = ({ children }) => {
     if (po && ['Partially Received', 'Completed'].includes(po.status)) {
       throw new Error('Cannot delete PO after GRN process has started');
     }
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseOrders: prev.purchaseOrders.filter(p => p.id !== id)
     }));
@@ -557,7 +1010,7 @@ export const ERPProvider = ({ children }) => {
       grnNumber: `GRN-${new Date().getFullYear()}-${String(data.grns.length + 1).padStart(4, '0')}`,
       grnDate: new Date().toISOString().split('T')[0]
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       grns: [...prev.grns, newGRN]
     }));
@@ -589,7 +1042,7 @@ export const ERPProvider = ({ children }) => {
       id: `INV${String(data.invoices.length + 1).padStart(5, '0')}`,
       status: 'Verified'
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       invoices: [...prev.invoices, newInvoice]
     }));
@@ -597,7 +1050,7 @@ export const ERPProvider = ({ children }) => {
   };
 
   const updateInvoice = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       invoices: prev.invoices.map(inv =>
         inv.id === id ? { ...inv, ...updates } : inv
@@ -611,7 +1064,7 @@ export const ERPProvider = ({ children }) => {
       id: `PAY${String(data.payments.length + 1).padStart(5, '0')}`,
       paymentDate: new Date().toISOString().split('T')[0]
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       payments: [...prev.payments, newPayment]
     }));
@@ -641,7 +1094,7 @@ export const ERPProvider = ({ children }) => {
       prDate: currentDate.toISOString().split('T')[0],
       status: pr.status || 'Pending'
     };
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseRequests: [...(prev.purchaseRequests || []), newPR]
     }));
@@ -665,7 +1118,7 @@ export const ERPProvider = ({ children }) => {
         status: pr.status || 'Pending'
       };
     });
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseRequests: [...(prev.purchaseRequests || []), ...newPRs]
     }));
@@ -732,7 +1185,7 @@ export const ERPProvider = ({ children }) => {
       mergedFrom: prIds
     };
 
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseRequests: [
         ...(prev.purchaseRequests || []).map(pr =>
@@ -770,11 +1223,11 @@ export const ERPProvider = ({ children }) => {
         status: 'Generated',
         prId,
         prNumber: pr.prNumber,
-        paymentTerms: pr.paymentTerms || group.paymentTerms || null
+        paymentTerms: group.paymentTerms || pr.paymentTerms || null
       };
     });
 
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseOrders: [...prev.purchaseOrders, ...newPOs],
       purchaseRequests: (prev.purchaseRequests || []).map(p =>
@@ -786,7 +1239,7 @@ export const ERPProvider = ({ children }) => {
 
   // ─── Cancel a single PR line item ──────────────────────────────────────
   const cancelPRItem = (prId, itemId) => {
-    setData(prev => {
+    updateData(prev => {
       const purchaseRequests = (prev.purchaseRequests || []).map(pr => {
         if (pr.id !== prId) return pr;
         const items = (pr.items || []).map(item => {
@@ -894,7 +1347,7 @@ export const ERPProvider = ({ children }) => {
       });
     });
 
-    setData(prev => {
+    updateData(prev => {
       const purchaseRequests = (prev.purchaseRequests || []).map(p => {
         if (p.id !== prId) return p;
         const items = (p.items || []).map(item => {
@@ -931,7 +1384,7 @@ export const ERPProvider = ({ children }) => {
   };
 
   const updatePurchaseRequest = (id, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseRequests: (prev.purchaseRequests || []).map(pr =>
         pr.id === id ? { ...pr, ...updates } : pr
@@ -940,14 +1393,14 @@ export const ERPProvider = ({ children }) => {
   };
 
   const deletePurchaseRequest = (id) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       purchaseRequests: (prev.purchaseRequests || []).filter(pr => pr.id !== id)
     }));
   };
 
   const updateTrackerEntry = (poId, section, updates) => {
-    setData(prev => ({
+    updateData(prev => ({
       ...prev,
       trackerEntries: {
         ...prev.trackerEntries,
@@ -963,7 +1416,124 @@ export const ERPProvider = ({ children }) => {
   };
 
   const resetData = () => {
-    setData(initialData);
+    updateData(() => initialData);
+  };
+
+  // ─── Authentication and Authorization ────────────────────────────────
+  const login = (username, password) => {
+    const normalizedUsername = String(username || '').trim();
+    const normalizedPassword = String(password || '').trim();
+    const user = data.users.find(u => u.username === normalizedUsername && u.password === normalizedPassword)
+      || initialData.users.find(u => u.username === normalizedUsername && u.password === normalizedPassword);
+
+    if (user) {
+      const roleData = data.roles.find(r => r.id === user.role) || initialData.roles.find(r => r.id === user.role);
+      const userWithRole = { ...user, roleData };
+      updateData(prev => {
+        const hydrated = hydrateERPData(prev);
+        return {
+          ...hydrated,
+          users: mergeDefaultRecords(hydrated.users, [user]),
+          roles: mergeDefaultRecords(hydrated.roles, roleData ? [roleData] : []),
+          currentUser: userWithRole
+        };
+      });
+      return userWithRole;
+    }
+    return null;
+  };
+
+  const logout = () => {
+    updateData(prev => ({ ...prev, currentUser: null }));
+  };
+
+  const hasPermission = (permission) => {
+    if (!data.currentUser) return false;
+    const userPermissions = data.permissions[data.currentUser.role] || [];
+    return userPermissions.includes('*') || userPermissions.includes(permission);
+  };
+
+  const getFieldConfig = (entity, field) => {
+    if (!data.currentUser) return { visible: true, editable: true, required: false };
+    const roleConfig = data.fieldConfigs[entity]?.[data.currentUser.role];
+    return roleConfig?.[field] || { visible: true, editable: true, required: false };
+  };
+
+  // ─── Master Module Management ────────────────────────────────────────
+  const addUser = (user) => {
+    const newUser = {
+      ...user,
+      id: `user_${String(data.users.length + 1).padStart(3, '0')}`
+    };
+    updateData(prev => ({
+      ...prev,
+      users: [...prev.users, newUser]
+    }));
+  };
+
+  const updateUser = (id, updates) => {
+    updateData(prev => ({
+      ...prev,
+      users: prev.users.map(u => u.id === id ? { ...u, ...updates } : u)
+    }));
+  };
+
+  const deleteUser = (id) => {
+    updateData(prev => ({
+      ...prev,
+      users: prev.users.filter(u => u.id !== id)
+    }));
+  };
+
+  const addRole = (role) => {
+    const newRole = {
+      ...role,
+      id: role.id || `role_${String(data.roles.length + 1).padStart(3, '0')}`
+    };
+    updateData(prev => ({
+      ...prev,
+      roles: [...prev.roles, newRole]
+    }));
+  };
+
+  const updateRole = (id, updates) => {
+    updateData(prev => ({
+      ...prev,
+      roles: prev.roles.map(r => r.id === id ? { ...r, ...updates } : r)
+    }));
+  };
+
+  const deleteRole = (id) => {
+    updateData(prev => ({
+      ...prev,
+      roles: prev.roles.filter(r => r.id !== id)
+    }));
+  };
+
+  const updatePermissions = (roleId, permissions) => {
+    updateData(prev => ({
+      ...prev,
+      permissions: {
+        ...prev.permissions,
+        [roleId]: permissions
+      }
+    }));
+  };
+
+  const updateFieldConfig = (entity, roleId, field, config) => {
+    updateData(prev => ({
+      ...prev,
+      fieldConfigs: {
+        ...prev.fieldConfigs,
+        [entity]: {
+          ...prev.fieldConfigs[entity],
+          [roleId]: {
+            ...prev.fieldConfigs[entity]?.[roleId],
+            [field]: config
+          }
+        }
+      }
+    }));
   };
 
   return (
@@ -979,6 +1549,9 @@ export const ERPProvider = ({ children }) => {
         addVendor,
         updateVendor,
         deleteVendor,
+        addVendorBrandMapping,
+        updateVendorBrandMapping,
+        deleteVendorBrandMapping,
         addVendorProductMapping,
         updateVendorProductMapping,
         deleteVendorProductMapping,
@@ -1001,10 +1574,25 @@ export const ERPProvider = ({ children }) => {
         updateInvoice,
         addPayment,
         updateTrackerEntry,
-        resetData
+        resetData,
+        // New authentication and authorization
+        login,
+        logout,
+        hasPermission,
+        getFieldConfig,
+        // Master module management
+        addUser,
+        updateUser,
+        deleteUser,
+        addRole,
+        updateRole,
+        deleteRole,
+        updatePermissions,
+        updateFieldConfig
       }}
     >
       {children}
     </ERPContext.Provider>
   );
 };
+

@@ -1,10 +1,11 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useERP, paymentTermsSummary } from '../context/ERPContext';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Checkbox } from '../components/ui/checkbox';
 import { Eye, Trash, ArrowLeft, EnvelopeSimple, Printer, MagnifyingGlass, GitMerge, FileText } from '@phosphor-icons/react';
 import { toast } from 'sonner';
+import { useSearchParams } from 'react-router-dom';
 import { PODetailView } from '../components/PODetailView';
 import { SendPODialog } from '../components/SendPODialog';
 
@@ -19,24 +20,36 @@ const PO_STATUS_TABS = [
 
 export const PurchaseOrders = () => {
   const { data, updatePurchaseOrder, deletePurchaseOrder, generatePONumber } = useERP();
+  const [searchParams] = useSearchParams();
+  const statusFromUrl = searchParams.get('status');
+  const getValidStatusTab = (status) => PO_STATUS_TABS.some(tab => tab.key === status) ? status : 'All';
   const [selectedPO, setSelectedPO] = useState(null);
   const [viewMode, setViewMode] = useState('list'); // 'list', 'detail', 'merged'
   const [sendDialogType, setSendDialogType] = useState(null);
   const [isSendOpen, setIsSendOpen] = useState(false);
   const printRef = useRef(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeTab, setActiveTab] = useState('All');
+  const [activeTab, setActiveTab] = useState(() => getValidStatusTab(statusFromUrl));
   const [checkedPOIds, setCheckedPOIds] = useState([]);
   const [mergedPO, setMergedPO] = useState(null);
 
   // Department checkboxes for Send
-  const [deptChecks, setDeptChecks] = useState({ vendor: false, accounts: false, warehouse: false });
+  const [deptChecks, setDeptChecks] = useState({ vendor: false, warehouse: false });
   const [sendQueue, setSendQueue] = useState([]);
+
+  useEffect(() => {
+    setActiveTab(getValidStatusTab(statusFromUrl));
+    setCheckedPOIds([]);
+    setSelectedPO(null);
+    setMergedPO(null);
+    setViewMode('list');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFromUrl]);
 
   const toggleDept = (dept) => setDeptChecks(prev => ({ ...prev, [dept]: !prev[dept] }));
 
   const handleSendToSelected = () => {
-    const queue = ['vendor', 'accounts', 'warehouse'].filter(d => deptChecks[d]);
+    const queue = ['vendor', 'warehouse'].filter(d => deptChecks[d]);
     if (queue.length === 0) {
       toast.error('Please select at least one department');
       return;
@@ -256,16 +269,6 @@ export const PurchaseOrders = () => {
                   />
                   Vendor
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm font-medium text-amber-600">
-                  <input
-                    type="checkbox"
-                    checked={deptChecks.accounts}
-                    onChange={() => toggleDept('accounts')}
-                    className="w-4 h-4 accent-amber-500"
-                    data-testid="dept-check-accounts"
-                  />
-                  Accounts
-                </label>
                 <label className="flex items-center gap-1.5 cursor-pointer select-none text-sm font-medium text-emerald-600">
                   <input
                     type="checkbox"
@@ -285,9 +288,9 @@ export const PurchaseOrders = () => {
               >
                 <EnvelopeSimple size={18} weight="bold" />
                 Send
-                {(deptChecks.vendor || deptChecks.accounts || deptChecks.warehouse) && (
+                {(deptChecks.vendor || deptChecks.warehouse) && (
                   <span className="ml-1 bg-white/20 text-white text-xs rounded-full px-1.5 py-0.5">
-                    {['vendor', 'accounts', 'warehouse'].filter(d => deptChecks[d]).length}
+                    {['vendor', 'warehouse'].filter(d => deptChecks[d]).length}
                   </span>
                 )}
               </button>

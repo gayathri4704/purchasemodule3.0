@@ -9,8 +9,8 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-MONGO_URL = "mongodb://localhost:27017"
-DB_NAME = "erp_purchase"
+DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/erp_purchase"
+POSTGRES_URL = "postgresql://postgres:postgres@localhost:5432/erp_purchase"
 BACKEND_PORT = "8000"
 PORT = "5000"
 HOST = "0.0.0.0"
@@ -35,6 +35,11 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
+args = "cd backend && python -m uvicorn server:app --host 0.0.0.0 --port 8000"
+waitForPort = 8000
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
 args = "cd frontend && npm start"
 waitForPort = 5000
 
@@ -46,7 +51,7 @@ localPort = 5000
 externalPort = 80
 
 [[ports]]
-localPort = 5001
+localPort = 8000
 externalPort = 3001
 
 [[ports]]

@@ -1,97 +1,164 @@
-from fastapi import FastAPI, APIRouter
-from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
-from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List, Optional
-import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import json
+import logging
+import os
+from pathlib import Path
+from typing import Any, Dict
+import uuid
+
+import asyncpg
+from dotenv import load_dotenv
+from fastapi import APIRouter, FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from starlette.middleware.cors import CORSMiddleware
 
 
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection (optional - falls back gracefully if not available)
-mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
-db_name = os.environ.get('DB_NAME', 'erp_purchase')
-client = AsyncIOMotorClient(mongo_url, serverSelectionTimeoutMS=3000)
-db = client[db_name]
+logger = logging.getLogger(__name__)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+)
 
-# Create the main app without a prefix
-app = FastAPI()
+DATABASE_URL = (
+    os.environ.get("DATABASE_URL")
+    or os.environ.get("POSTGRES_URL")
+    or "postgresql://postgres:postgres@localhost:5432/erp_purchase"
+)
+APP_STATE_ID = "default"
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
 
+class ERPState(BaseModel):
+    data: Dict[str, Any] = Field(default_factory=dict)
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class StatusCheckCreate(BaseModel):
     client_name: str
 
-# Add your routes to the router instead of directly to app
+
+async def init_db(pool: asyncpg.Pool) -> None:
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS app_state (
+                id TEXT PRIMARY KEY,
+                data JSONB NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS status_checks (
+                id TEXT PRIMARY KEY,
+                client_name TEXT NOT NULL,
+                timestamp TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+            """
+        )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=5)
+    await init_db(app.state.pool)
+    logger.info("Connected to PostgreSQL")
+    try:
+        yield
+    finally:
+        await app.state.pool.close()
+        logger.info("PostgreSQL connection pool closed")
+
+
+app = FastAPI(title="ERP Purchase Module API", lifespan=lifespan)
+api_router = APIRouter(prefix="/api")
+
+
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "ERP Purchase Module API", "database": "postgresql"}
 
-@api_router.post("/status", response_model=StatusCheck)
+
+@api_router.get("/erp", response_model=ERPState)
+async def get_erp_state():
+    async with app.state.pool.acquire() as conn:
+        row = await conn.fetchrow("SELECT data FROM app_state WHERE id = $1", APP_STATE_ID)
+    if not row:
+        return {"data": {}}
+    data = row["data"]
+    return {"data": json.loads(data) if isinstance(data, str) else data}
+
+
+@api_router.put("/erp", response_model=ERPState)
+async def save_erp_state(payload: ERPState):
+    async with app.state.pool.acquire() as conn:
+        await conn.execute(
+            """
+            INSERT INTO app_state (id, data, updated_at)
+            VALUES ($1, $2::jsonb, NOW())
+            ON CONFLICT (id)
+            DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+            """,
+            APP_STATE_ID,
+            json.dumps(payload.data),
+        )
+    return payload
+
+
+@api_router.post("/status")
 async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    try:
-        # Convert to dict and serialize datetime to ISO string for MongoDB
-        doc = status_obj.model_dump()
-        doc['timestamp'] = doc['timestamp'].isoformat()
-        _ = await db.status_checks.insert_one(doc)
-    except Exception as e:
-        logger.warning(f"MongoDB write failed: {e}")
-    
-    return status_obj
+    async with app.state.pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            INSERT INTO status_checks (id, client_name)
+            VALUES ($1, $2)
+            RETURNING id, client_name, timestamp
+            """,
+            str(uuid.uuid4()),
+            input.client_name,
+        )
+    return dict(row)
 
-@api_router.get("/status", response_model=List[StatusCheck])
+
+@api_router.get("/status")
 async def get_status_checks():
-    try:
-        # Exclude MongoDB's _id field from the query results
-        status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-        
-        # Convert ISO string timestamps back to datetime objects
-        for check in status_checks:
-            if isinstance(check['timestamp'], str):
-                check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-        
-        return status_checks
-    except Exception as e:
-        logger.warning(f"MongoDB read failed: {e}")
-        return []
+    async with app.state.pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, client_name, timestamp
+            FROM status_checks
+            ORDER BY timestamp DESC
+            LIMIT 1000
+            """
+        )
+    return [dict(row) for row in rows]
 
-# Include the router in the main app
+
+@api_router.get("/health")
+async def health():
+    try:
+        async with app.state.pool.acquire() as conn:
+            db_time = await conn.fetchval("SELECT NOW()")
+        return {
+            "ok": True,
+            "database": "postgresql",
+            "timestamp": datetime.now(timezone.utc),
+            "database_time": db_time,
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 app.include_router(api_router)
 
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
-
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
